@@ -21,7 +21,7 @@
 
 import { createMenuRegistry } from './interactive_menus.mjs';
 import { createCampaignDelivery, createFileStore, registerCampaignRoutes } from './campaign_delivery.mjs';
-import { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, downloadMediaMessage, getAggregateVotesInPollMessage, decryptPollVote, getKeyAuthor, jidNormalizedUser, generateWAMessageFromContent, proto } from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/%40whiskeysockets/baileys/lib/index.js';
+import { buildAckStanza, makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion, downloadMediaMessage, getAggregateVotesInPollMessage, decryptPollVote, getKeyAuthor, jidNormalizedUser, generateWAMessageFromContent, proto } from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/%40whiskeysockets/baileys/lib/index.js';
 import { FareControl } from 'file:///home/fare/hermes-painel/extensions/fare_atendimento/bridge/fare_control.mjs';
 import { FarePainel, mediaInfo, outboundPayload, painelText, phoneFromIds, quotedFor, quotedIdOf, pixPaymentContent, PIX_BIZ_NODE, statusAudience, statusPayload } from './fare_painel.mjs';
 import express from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/express/index.js';
@@ -551,7 +551,15 @@ function emitPairEvent(event) {
 }
 
 const scheduleReconnect = createReconnectScheduler(() => startSocket());
-const getWAVersion = createVersionResolver(fetchLatestBaileysVersion);
+// 30/11/2026: o WhatsApp passou a recusar (motivo 405) a versão publicada pelo Baileys. Usa a versão atual do
+// WhatsApp Web (web.whatsapp.com/sw.js); se essa consulta falhar, volta para a do Baileys.
+async function fetchCurrentWAVersion() {
+  const web = await fetchLatestWaWebVersion({});
+  if (web?.isLatest && Array.isArray(web.version)) return web;
+  console.log('⚠️  versão do WhatsApp Web indisponível; usando a do Baileys');
+  return fetchLatestBaileysVersion();
+}
+const getWAVersion = createVersionResolver(fetchCurrentWAVersion);
 
 // ---------- Mensagem de cliente que não deu para decifrar (Bad MAC etc.), 19/11/2026 ----------
 // O Baileys pede uma vez ao celular da loja o conteúdo; se a conexão cai nessa hora, a mensagem some do painel.
@@ -606,6 +614,7 @@ setInterval(async () => {
 async function startSocket() {
   const { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
   const version = await getWAVersion();
+  console.log('versão do WhatsApp usada:', version ? version.join('.') : 'padrão da biblioteca');
 
   sock = makeWASocket({
     ...(version ? { version } : {}),
@@ -629,6 +638,12 @@ async function startSocket() {
 
   sock.ev.on('creds.update', () => { saveCreds(); lidToPhone = buildLidMap(); });
   sock.ev.on('messaging-history.set', onHistorySet);
+  // 01/12/2026: na versão atual do WhatsApp Web, Status dos contatos chegam como <status> (não <message>) e o Baileys
+  // rc13 não confirma. Sem a confirmação, o WhatsApp derruba a conexão (erro 500 "ack class=status") e, ao reconectar,
+  // segura a fila inteira (mensagens dos clientes inclusive) atrás desses Status. Confirma e descarta (Status não entra no Atendimento).
+  sock.ws.on('CB:status', (node) => {
+    sock.sendNode(buildAckStanza(node)).catch((error) => console.warn('[status] confirmação falhou:', error?.message || error));
+  });
 
   sock.ev.on('connection.update', (update) => {
     const { connection, lastDisconnect, qr } = update;
