@@ -302,6 +302,49 @@ export async function changeMessage(
   return getMessage(db, messageId)!;
 }
 
+/** Status (story) da loja: texto com fundo colorido, ou foto/vídeo com legenda. */
+export type WhatsAppStatus = { kind: "texto"; text: string; color: string } | { kind: "imagem" | "video"; mime: string; text: string; file: Uint8Array<ArrayBuffer> };
+
+/** O WhatsApp aceita até ~700 letras no Status; vídeo de Status é curto (64 MB já sobra). */
+export const STATUS_TEXT_MAX = 700;
+export const STATUS_FILE_MAX = 64 * 1024 * 1024;
+
+/** Posta um Status no WhatsApp da loja pela ponte. Devolve para quantos contatos foi. */
+export async function postWhatsAppStatus(status: WhatsAppStatus, config = bridgeConfig(), fetcher: typeof fetch = fetch): Promise<{ contatos: number }> {
+  const text = status.text.trim();
+  if (status.kind === "texto" && !text) throw new AtendimentoError("INVALID_REQUEST", "Escreva o texto do Status.");
+  if (text.length > STATUS_TEXT_MAX) throw new AtendimentoError("INVALID_REQUEST", `Texto longo demais (até ${STATUS_TEXT_MAX} letras).`);
+  if (status.kind !== "texto") {
+    if (!status.mime.startsWith(status.kind === "imagem" ? "image/" : "video/")) throw new AtendimentoError("INVALID_REQUEST", "Status aceita só foto ou vídeo.");
+    if (!status.file.length || status.file.length > STATUS_FILE_MAX) throw new AtendimentoError("INVALID_REQUEST", "Arquivo vazio ou grande demais (até 64 MB).");
+  }
+  if (!config) throw new AtendimentoError("INVALID_REQUEST", "WhatsApp não configurado neste site.");
+  let response: Response;
+  try {
+    response = await fetcher(`${config.url}/fare/painel/status`, {
+      method: "POST",
+      headers: {
+        "content-type": status.kind === "texto" ? "application/octet-stream" : status.mime,
+        "x-fare-token": config.token,
+        "x-kind": status.kind,
+        "x-mime": status.kind === "texto" ? "" : status.mime,
+        "x-text": encodeURIComponent(text),
+        ...(status.kind === "texto" && /^#[0-9a-f]{6}$/i.test(status.color) ? { "x-color": status.color } : {}),
+      },
+      body: status.kind === "texto" ? new Uint8Array() : status.file,
+      // A ponte consulta os aparelhos de todos os contatos antes de postar: pode demorar.
+      signal: AbortSignal.timeout(320_000),
+    });
+  } catch {
+    throw new AtendimentoError("INVALID_REQUEST", "Não consegui falar com o WhatsApp da loja agora. Tente de novo em instantes.");
+  }
+  const data = (await response.json().catch(() => ({}))) as { error?: string; contatos?: number };
+  if (!response.ok) {
+    throw new AtendimentoError("INVALID_REQUEST", response.status === 404 ? "A ponte do WhatsApp ainda não sabe postar Status (precisa atualizar)." : `Não foi possível postar o Status: ${data.error || response.status}`);
+  }
+  return { contatos: data.contatos ?? 0 };
+}
+
 /** Número digitado pela equipe -> só dígitos com o 55 do Brasil ("(11) 98888-7777" -> "5511988887777"). */
 export function normalizeOutboundPhone(value: string) {
   const digits = value.replace(/\D/g, "").replace(/^0+/, "");

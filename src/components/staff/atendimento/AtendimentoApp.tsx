@@ -4,11 +4,12 @@ import "@/components/staff/quoteEditor.css";
 import "@/components/staff/atendimento/atendimento.css";
 import "@/components/staff/atendimento/atendimento-dark.css";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Bell, BellOff, Bot, BotOff, MessageSquarePlus, LayoutGrid, MessagesSquare, Search, TriangleAlert, Zap } from "lucide-react";
+import { Bell, BellOff, Bot, BotOff, CircleDashed, MessageSquarePlus, LayoutGrid, MessagesSquare, Search, TriangleAlert, Zap } from "lucide-react";
 import { ConversationView, matchesQuery } from "@/components/staff/atendimento/ConversationView";
 import { ConversationsKanban } from "@/components/staff/atendimento/ConversationsKanban";
 import { QuickRepliesDialog } from "@/components/staff/atendimento/QuickRepliesDialog";
 import { NewConversationDialog } from "@/components/staff/atendimento/NewConversationDialog";
+import { StatusDialog } from "@/components/staff/atendimento/StatusDialog";
 import { AiEnabledContext } from "@/components/staff/atendimento/aiStatus";
 import { api, displayName, type Conversation, type QuickReply, type StaffUser } from "@/components/staff/atendimento/shared";
 import type { ConversationStatus } from "@/lib/atendimento/types";
@@ -66,6 +67,13 @@ export function AtendimentoApp({
     setView("conversas");
   }, []);
   const [aiBusy, setAiBusy] = useState(false);
+  const [postingStatus, setPostingStatus] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const closeStatus = useCallback(() => setPostingStatus(false), []);
+  const onStatusPosted = useCallback((contatos: number) => {
+    setPostingStatus(false);
+    setNotice(`Status postado no WhatsApp da loja (enviado para ${contatos} contatos).`);
+  }, []);
 
   async function toggleAi() {
     const next = !aiOn;
@@ -227,8 +235,24 @@ export function AtendimentoApp({
           <button className="at-btn at-toolbar-btn" onClick={() => setEditingReplies(true)} type="button">
             <Zap aria-hidden="true" size={16} /> Mensagens rápidas
           </button>
+          <button
+            className="at-btn at-toolbar-btn"
+            disabled={me.role !== "admin"}
+            onClick={() => setPostingStatus(true)}
+            title={me.role === "admin" ? "Postar texto, foto ou vídeo no Status do WhatsApp da loja" : "Só administradores postam Status."}
+            type="button"
+          >
+            <CircleDashed aria-hidden="true" size={16} /> Status
+          </button>
         </div>
       </div>
+
+      {notice ? (
+        <p className="at-muted" role="status">
+          {notice}{" "}
+          <button className="at-btn" onClick={() => setNotice(null)} type="button">OK</button>
+        </p>
+      ) : null}
 
       {error ? (
         <div className="backoffice-error" role="alert">
@@ -260,6 +284,7 @@ export function AtendimentoApp({
       )}
 
       {starting ? <NewConversationDialog initial={contact} onClose={closeStart} onStarted={onStarted} /> : null}
+      {postingStatus ? <StatusDialog onClose={closeStatus} onPosted={onStatusPosted} /> : null}
       {editingReplies ? <QuickRepliesDialog onChanged={setQuickReplies} onClose={closeReplies} quickReplies={quickReplies} /> : null}
     </div>
     </AiEnabledContext.Provider>

@@ -209,6 +209,29 @@ export function outboundPayload(buffer, { kind, mime, fileName, caption }) {
 }
 
 /**
+ * Quem recebe o Status da loja: todo contato particular que já falou com ela (chatId -> telefone), como
+ * JID de telefone, mais a própria loja (o Status aparece em "Meu status" no celular). Grupos ficam de fora.
+ */
+export function statusAudience(chats, ownJid) {
+  const jids = new Set();
+  for (const [chatId, phone] of chats) {
+    if (!chatId.endsWith('@g.us') && /^\d{10,15}$/.test(String(phone))) jids.add(`${phone}@s.whatsapp.net`);
+  }
+  const own = String(ownJid || '').replace(/:\d+@/, '@');
+  if (own) jids.add(own);
+  return [...jids];
+}
+
+/** Status do painel: texto (fundo colorido) ou foto/vídeo com legenda. Outro tipo: null. */
+export function statusPayload(buffer, { kind, mime, text }) {
+  const caption = text || undefined;
+  if (kind === 'texto') return text ? { text } : null;
+  if (kind === 'imagem' && mime.startsWith('image/') && buffer?.length) return { image: buffer, caption, mimetype: mime };
+  if (kind === 'video' && mime.startsWith('video/') && buffer?.length) return { video: buffer, caption, mimetype: mime };
+  return null;
+}
+
+/**
  * Telefone do contato a partir dos ids do WhatsApp (modo "todos os clientes"):
  * número do JID @s.whatsapp.net, ou o LID traduzido pelo mapa da sessão; sem tradução, o próprio número do LID.
  */

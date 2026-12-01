@@ -23,7 +23,7 @@ import { createMenuRegistry } from './interactive_menus.mjs';
 import { createCampaignDelivery, createFileStore, registerCampaignRoutes } from './campaign_delivery.mjs';
 import { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, downloadMediaMessage, getAggregateVotesInPollMessage, decryptPollVote, getKeyAuthor, jidNormalizedUser, generateWAMessageFromContent, proto } from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/%40whiskeysockets/baileys/lib/index.js';
 import { FareControl } from 'file:///home/fare/hermes-painel/extensions/fare_atendimento/bridge/fare_control.mjs';
-import { FarePainel, mediaInfo, outboundPayload, painelText, phoneFromIds, quotedFor, quotedIdOf, pixPaymentContent, PIX_BIZ_NODE } from './fare_painel.mjs';
+import { FarePainel, mediaInfo, outboundPayload, painelText, phoneFromIds, quotedFor, quotedIdOf, pixPaymentContent, PIX_BIZ_NODE, statusAudience, statusPayload } from './fare_painel.mjs';
 import express from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/express/index.js';
 import { Boom } from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/%40hapi/boom/lib/index.js';
 import pino from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/pino/pino.js';
@@ -1316,6 +1316,28 @@ app.post('/fare/painel/enviar-midia', express.raw({ type: () => true, limit: '50
     messageStore.remember(sent);
     painel.markOwn(sent?.key?.id);
     return res.json({ success: true, messageId: sent?.key?.id || null });
+  } catch (error) {
+    return res.status(502).json({ error: String(error?.message || error).slice(0, 200) });
+  }
+});
+// Status da loja (story do WhatsApp): texto com fundo colorido ou foto/vídeo. Vai para todos os contatos particulares
+// que já falaram com a loja; o WhatsApp só mostra a quem tem o número da loja salvo.
+app.post('/fare/painel/status', express.raw({ type: () => true, limit: '100mb' }), async (req, res) => {
+  if (!painel.enabled) return res.status(404).json({ error: 'Modo painel desligado' });
+  if (!painel.authorized(req.get('x-fare-token'))) return res.status(401).json({ error: 'AUTH' });
+  if (!sock || connectionState !== 'connected') return res.status(503).json({ error: 'Not connected to WhatsApp' });
+  const decode = (value) => { try { return decodeURIComponent(value || ''); } catch { return ''; } };
+  const text = decode(req.get('x-text')).trim().slice(0, 700);
+  const payload = statusPayload(Buffer.isBuffer(req.body) ? req.body : null, { kind: req.get('x-kind') || '', mime: req.get('x-mime') || '', text });
+  if (!payload) return res.status(400).json({ error: 'Status inválido' });
+  const color = /^#[0-9a-f]{6}$/i.test(req.get('x-color') || '') ? req.get('x-color') : '#075E54';
+  const audience = statusAudience(painel.chats, sock.user?.id);
+  try {
+    // Muitos contatos: a ponte pede os aparelhos de todos (USync) antes de enviar, por isso o prazo maior.
+    const sent = await sendWithTimeout('status@broadcast', payload, { [FARE_BYPASS]: true, statusJidList: audience, ...(payload.text ? { backgroundColor: color, font: 1 } : {}) }, 300000);
+    trackSentMessageId(sent);
+    painel.markOwn(sent?.key?.id);
+    return res.json({ success: true, messageId: sent?.key?.id || null, contatos: audience.length });
   } catch (error) {
     return res.status(502).json({ error: String(error?.message || error).slice(0, 200) });
   }
