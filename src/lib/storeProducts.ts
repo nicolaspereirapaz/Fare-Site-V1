@@ -22,6 +22,8 @@ export type StoreProduct = {
   fareCode: string;
   supplier: SupplierId | "";
   supplierCode: string;
+  /** Tags internas (ex.: "Laser"): só guardadas, não aparecem em tela. */
+  tags: string[];
   variants: StoreVariant[];
   updatedBy: string;
   updatedAt: string;
@@ -44,19 +46,20 @@ function ensure(db: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS fare_store_products (
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL, image_url TEXT NOT NULL,
       description TEXT NOT NULL, catalog_id TEXT NOT NULL, variants TEXT NOT NULL, updated_by TEXT NOT NULL, updated_at TEXT NOT NULL,
-      fare_code TEXT NOT NULL DEFAULT '', supplier TEXT NOT NULL DEFAULT '', supplier_code TEXT NOT NULL DEFAULT ''
+      fare_code TEXT NOT NULL DEFAULT '', supplier TEXT NOT NULL DEFAULT '', supplier_code TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]'
     );
   `);
 }
 
 type Row = {
   id: number; name: string; category: string; image_url: string; description: string; catalog_id: string; variants: string; updated_by: string; updated_at: string;
-  fare_code: string; supplier: string; supplier_code: string;
+  fare_code: string; supplier: string; supplier_code: string; tags: string;
 };
 
 const fromRow = (row: Row): StoreProduct => ({
   id: row.id, name: row.name, category: row.category, imageUrl: row.image_url, description: row.description, catalogId: row.catalog_id,
   fareCode: row.fare_code, supplier: (SUPPLIERS as readonly string[]).includes(row.supplier) ? (row.supplier as SupplierId) : "", supplierCode: row.supplier_code,
+  tags: JSON.parse(row.tags || "[]") as string[],
   variants: (JSON.parse(row.variants) as StoreVariant[]).map((variant) => ({ ...variant, sku: variant.sku ?? "" })), updatedBy: row.updated_by, updatedAt: row.updated_at,
 });
 
@@ -113,6 +116,9 @@ export function parseStoreProduct(raw: unknown): StoreProductInput {
     return { label, price: Math.round(price * 100) / 100, cost: Math.round(cost * 10_000) / 10_000, stock, imageUrl: imageOf(item.imageUrl), sku: text(item.sku, 60) };
   });
   const supplier = String(body.supplier ?? "");
+  const seenTags = new Set<string>();
+  const tags = (Array.isArray(body.tags) ? body.tags : []).map((tag) => text(tag, 40))
+    .filter((tag) => tag && !seenTags.has(tag.toLocaleLowerCase("pt-BR")) && seenTags.add(tag.toLocaleLowerCase("pt-BR"))).slice(0, 20);
   return {
     name,
     category: text(body.category, 80),
@@ -122,6 +128,7 @@ export function parseStoreProduct(raw: unknown): StoreProductInput {
     fareCode: text(body.fareCode, 20),
     supplier: (SUPPLIERS as readonly string[]).includes(supplier) ? (supplier as SupplierId) : "",
     supplierCode: text(body.supplierCode, 40),
+    tags,
     variants,
   };
 }
@@ -130,14 +137,14 @@ export function parseStoreProduct(raw: unknown): StoreProductInput {
 export function saveStoreProduct(db: DatabaseSync, id: number | null, input: StoreProductInput, actor: string, now = new Date()): StoreProduct | null {
   ensure(db);
   const values = [input.name, input.category, input.imageUrl, input.description, input.catalogId, JSON.stringify(input.variants), actor, now.toISOString(),
-    input.fareCode, input.supplier, input.supplierCode];
+    input.fareCode, input.supplier, input.supplierCode, JSON.stringify(input.tags)];
   if (id === null) {
-    const result = db.prepare(`INSERT INTO fare_store_products (name, category, image_url, description, catalog_id, variants, updated_by, updated_at, fare_code, supplier, supplier_code)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values);
+    const result = db.prepare(`INSERT INTO fare_store_products (name, category, image_url, description, catalog_id, variants, updated_by, updated_at, fare_code, supplier, supplier_code, tags)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values);
     return getStoreProduct(db, Number(result.lastInsertRowid));
   }
   const result = db.prepare(`UPDATE fare_store_products SET name = ?, category = ?, image_url = ?, description = ?, catalog_id = ?, variants = ?,
-    updated_by = ?, updated_at = ?, fare_code = ?, supplier = ?, supplier_code = ? WHERE id = ?`).run(...values, id);
+    updated_by = ?, updated_at = ?, fare_code = ?, supplier = ?, supplier_code = ?, tags = ? WHERE id = ?`).run(...values, id);
   return result.changes ? getStoreProduct(db, id) : null;
 }
 

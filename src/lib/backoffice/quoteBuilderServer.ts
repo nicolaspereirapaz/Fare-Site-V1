@@ -143,6 +143,7 @@ export async function storeDraftFromCatalog(code: string): Promise<StoreProductI
     fareCode: found.fareCode,
     supplier: found.supplier === "loja" ? "" : found.supplier,
     supplierCode: found.supplierCode,
+    tags: [],
     variants: found.variants.map((variant) => ({ label: variant.label, price: Math.round(variant.cost * 200) / 100, cost: variant.cost, stock: 0, imageUrl: variant.imageUrl, sku: variant.sku })),
   };
 }

@@ -13,11 +13,11 @@ import type { StoreProduct, StoreProductInput } from "@/lib/storeProducts";
 
 type VariantForm = { key: number; label: string; price: string; cost: string; stock: string; imageUrl: string; sku: string };
 /** Códigos (Fare, fornecedor, SKU da cor) vêm do catálogo ao copiar; a tela só mostra e devolve ao salvar. */
-type Form = Pick<StoreProductInput, "fareCode" | "supplier" | "supplierCode"> & { id: number | null; name: string; category: string; imageUrl: string; description: string; catalogId: string; variants: VariantForm[] };
+type Form = Pick<StoreProductInput, "fareCode" | "supplier" | "supplierCode" | "tags"> & { id: number | null; name: string; category: string; imageUrl: string; description: string; catalogId: string; variants: VariantForm[] };
 
 let nextKey = 1;
 const emptyVariant = (): VariantForm => ({ key: nextKey++, label: "Única", price: "", cost: "", stock: "0", imageUrl: "", sku: "" });
-const EMPTY: Form = { id: null, name: "", category: "", imageUrl: "", description: "", catalogId: "", fareCode: "", supplier: "", supplierCode: "", variants: [] };
+const EMPTY: Form = { id: null, name: "", category: "", imageUrl: "", description: "", catalogId: "", fareCode: "", supplier: "", supplierCode: "", tags: [], variants: [] };
 const SUPPLIER_NAMES: Record<string, string> = { xbz: "XBZ", spot: "Spot", asia: "Asia Import" };
 /** "X13045 · XBZ 19104"; vazio = cadastrado do zero. */
 const codesLabel = (product: Pick<StoreProductInput, "fareCode" | "supplier" | "supplierCode">) =>
@@ -34,6 +34,7 @@ function toForm(product: StoreProductInput & { id?: number }): Form {
     fareCode: product.fareCode,
     supplier: product.supplier,
     supplierCode: product.supplierCode,
+    tags: product.tags, // internas: não aparecem, só voltam ao salvar
     variants: product.variants.map((variant) => ({
       key: nextKey++, label: variant.label, price: moneyInput(variant.price), cost: variant.cost ? moneyInput(variant.cost) : "", stock: String(variant.stock), imageUrl: variant.imageUrl, sku: variant.sku,
     })),

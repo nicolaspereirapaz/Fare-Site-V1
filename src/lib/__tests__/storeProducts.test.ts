@@ -16,7 +16,7 @@ describe("produtos da Loja", () => {
 
   it("valida o cadastro: preço com vírgula, custo opcional, estoque inteiro, foto só mockup ou https", () => {
     expect(parseStoreProduct({ ...valid, imageUrl: "javascript:alert(1)" })).toEqual({
-      name: "Garrafa Térmica 500ml", category: "Garrafas e Squeezes", imageUrl: "", description: "", catalogId: "", fareCode: "", supplier: "", supplierCode: "",
+      name: "Garrafa Térmica 500ml", category: "Garrafas e Squeezes", imageUrl: "", description: "", catalogId: "", fareCode: "", supplier: "", supplierCode: "", tags: [],
       variants: [{ label: "Preto", price: 39.9, cost: 18.5, stock: 12, imageUrl: "", sku: "" }],
     });
     expect(parseStoreProduct({ ...valid, variants: [{ label: "", price: "1.234,50", cost: "", stock: 0, imageUrl: "https://cdn/x.jpg" }] }).variants)
@@ -24,6 +24,7 @@ describe("produtos da Loja", () => {
     expect(parseStoreProduct({ ...valid, fareCode: "X13045", supplier: "xbz", supplierCode: "19104", variants: [{ label: "Azul", price: "57,36", sku: "19104-AZU" }] }))
       .toMatchObject({ fareCode: "X13045", supplier: "xbz", supplierCode: "19104", variants: [{ sku: "19104-AZU" }] });
     expect(parseStoreProduct({ ...valid, supplier: "outro" }).supplier).toBe("");
+    expect(parseStoreProduct({ ...valid, tags: [" Laser ", "laser", "", "DTF"] }).tags).toEqual(["Laser", "DTF"]);
     expect(() => parseStoreProduct({ ...valid, name: "x" })).toThrow(/nome/);
     expect(() => parseStoreProduct({ ...valid, variants: [] })).toThrow(/cor/);
     expect(() => parseStoreProduct({ ...valid, variants: [{ label: "Preto", price: "", stock: 1 }] })).toThrow(/preço/);
@@ -35,7 +36,8 @@ describe("produtos da Loja", () => {
     const db = new DatabaseSync(":memory:");
     const created = saveStoreProduct(db, null, parseStoreProduct(valid), "Bia", new Date("2026-12-01T12:00:00Z"));
     expect(created).toMatchObject({ id: 1, name: "Garrafa Térmica 500ml", updatedBy: "Bia", fareCode: "", supplier: "" });
-    expect(saveStoreProduct(db, 1, parseStoreProduct({ ...valid, fareCode: "X13045", supplier: "xbz", supplierCode: "19104" }), "Bia")).toMatchObject({ fareCode: "X13045", supplier: "xbz", supplierCode: "19104" });
+    expect(saveStoreProduct(db, 1, parseStoreProduct({ ...valid, fareCode: "X13045", supplier: "xbz", supplierCode: "19104", tags: ["Laser"] }), "Bia"))
+      .toMatchObject({ fareCode: "X13045", supplier: "xbz", supplierCode: "19104", tags: ["Laser"] });
     saveStoreProduct(db, null, parseStoreProduct({ ...valid, name: "Caneca Inox" }), "Bia");
     expect(listStoreProducts(db).map((product) => product.name)).toEqual(["Caneca Inox", "Garrafa Térmica 500ml"]);
     expect(saveStoreProduct(db, 1, parseStoreProduct({ ...valid, variants: [{ label: "Preto", price: "45", stock: "3" }] }), "Ana")?.variants[0]).toMatchObject({ price: 45, stock: 3 });
