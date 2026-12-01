@@ -78,6 +78,24 @@ export function ensurePhotoOrderTables(database: DatabaseSync) {
   const columns = (database.prepare("PRAGMA table_info(fare_photo_orders)").all() as Array<{ name: string }>).map((column) => column.name);
   if (!columns.includes("order_id")) database.exec("ALTER TABLE fare_photo_orders ADD COLUMN order_id TEXT");
   if (!columns.includes("photos_json")) database.exec("ALTER TABLE fare_photo_orders ADD COLUMN photos_json TEXT");
+  // Quem da equipe montou o pedido (Atendimento); pedido feito pelo cliente no site fica sem.
+  if (!columns.includes("created_by")) database.exec("ALTER TABLE fare_photo_orders ADD COLUMN created_by TEXT");
+}
+
+/** Marca quem da equipe criou o pedido de fotos (etiqueta no quadro de Pedidos). */
+export function setPhotoOrderCreator(database: DatabaseSync, orderId: string, staffName: string) {
+  ensurePhotoOrderTables(database);
+  database.prepare("UPDATE fare_photo_orders SET created_by = ? WHERE order_id = ?").run(staffName, orderId);
+}
+
+/** Quem da equipe criou o pedido de fotos; null se foi o cliente (ou a coluna ainda não existe). */
+export function photoOrderCreator(database: DatabaseSync, orderId: string): string | null {
+  try {
+    const row = database.prepare("SELECT created_by FROM fare_photo_orders WHERE order_id = ? AND created_by IS NOT NULL LIMIT 1").get(orderId) as { created_by: string } | undefined;
+    return row?.created_by ?? null;
+  } catch {
+    return null; // tabela/coluna ainda não criada: ninguém da equipe criou pedido de fotos por aqui
+  }
 }
 
 export const formatCustomerNumber = (number: number) => `C${String(number).padStart(4, "0")}`;

@@ -6,6 +6,7 @@ import { listAllOrders, listOrderStatusHistory } from "@/lib/orders/repository";
 import { getOrderFinance } from "@/lib/orders/payments";
 import { getPickupNotice } from "@/lib/orders/pickupNotice";
 import { isProfessional } from "@/lib/professional";
+import { photoOrderCreator } from "@/lib/photoOrders/repository";
 
 export const dynamic = "force-dynamic";
 
@@ -30,4 +31,5 @@ export const GET = createListBackofficeOrdersHandler(
   (order) => getOrderFinance(database, order.id),
   (order) => isProfessional(database, order.userId),
   (order) => (order.status === "aguardando_retirada" ? getPickupNotice(database, order.id) : null),
+  (order) => photoOrderCreator(database, order.id),
 );

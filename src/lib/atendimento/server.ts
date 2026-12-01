@@ -5,6 +5,7 @@ import { campaignOwnsConversation, processCampaignInbound } from "@/lib/atendime
 import { createCampaignDeps } from "@/lib/atendimento/campaignAdapter";
 import { after } from "next/server";
 import { readStaffSession } from "@/lib/staff/server";
+import { staffDatabase } from "@/lib/staff/auth";
 import { queueIfAiOff, runAi } from "@/lib/atendimento/service";
 import { deliverToWhatsApp } from "@/lib/atendimento/whatsapp";
 import { transcribeMessage } from "@/lib/atendimento/transcribe";
@@ -55,7 +56,7 @@ export function activeBrain(): { brain: Brain; name: string; mode: "real" | "tes
 
 /** Banco do site (o mesmo dos clientes/orçamentos), com as tabelas do atendimento garantidas. */
 // Versão do esquema: o servidor de desenvolvimento mantém o globalThis entre recargas; com a versão, colunas novas entram sem reiniciar.
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 const globalAtendimento = globalThis as typeof globalThis & { fareAtendimentoSchema?: number };
 export function atendimentoDb() {
   if (globalAtendimento.fareAtendimentoSchema !== SCHEMA_VERSION) {
@@ -142,3 +143,15 @@ export async function readJson(request: Request): Promise<Record<string, unknown
 }
 
 export const text = (value: unknown, max = 4000) => (typeof value === "string" ? value.slice(0, max) : "");
+
+/** Equipe (contas da área da equipe), para escolher para quem transferir a conversa. */
+export function staffList(): StaffActor[] {
+  return (staffDatabase.prepare("SELECT id, name FROM user WHERE TRIM(name) <> '' ORDER BY name").all() as Array<{ id: string; name: string }>)
+    .map((row) => ({ id: String(row.id), name: String(row.name) }));
+}
+
+export function staffMember(id: string): StaffActor | null {
+  if (!id) return null;
+  const row = staffDatabase.prepare("SELECT id, name FROM user WHERE id = ?").get(id) as { id: string; name: string } | undefined;
+  return row ? { id: String(row.id), name: String(row.name) } : null;
+}

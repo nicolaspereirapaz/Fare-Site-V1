@@ -7,7 +7,7 @@ import { KanbanBoard, KanbanColumn } from "@/components/backofficeShared";
 import { CONVERSATION_STATUSES, CONVERSATION_STATUS_COLORS, CONVERSATION_STATUS_LABELS, type ConversationStatus } from "@/lib/atendimento/types";
 import { ContactAvatar } from "@/components/staff/atendimento/ContactAvatar";
 import { stripWhatsApp, displayName, formatPhone, nameWithCompany, shortTime, type Conversation } from "@/components/staff/atendimento/shared";
-import { TagChips } from "@/components/staff/atendimento/tags";
+import { StaffTag, TagChips } from "@/components/staff/atendimento/tags";
 
 const EMPTY: Record<ConversationStatus, string> = {
   ia: "Nenhum cliente com a IA agora.",
@@ -103,6 +103,7 @@ function CardBody({ conversation }: { conversation: Conversation }) {
       </p>
       <TagChips small tags={conversation.tags} />
       <div className="kb-card-meta">
+        <StaffTag name={conversation.lastStaffName} />
         {conversation.channel === "simulador" ? <span className="at-sim-tag">Teste</span> : null}
         <span className="kb-meta">{shortTime(conversation.lastMessageAt)}</span>
       </div>

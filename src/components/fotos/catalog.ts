@@ -22,7 +22,7 @@ export type Size = {
   prices?: [number, number]; // ampliação: 1 a 10 fotos, acima de 10
   price?: number; // grande formato e foto com ímã: preço fixo
   min?: number; // quantidade mínima do tamanho (foto com ímã 5 × 5 e 5 × 7)
-  magnet?: boolean; // foto com ímã: só profissional, fora da tabela normal e do tamanho digitado
+  magnet?: boolean; // foto com ímã: todos os clientes, fora da tabela normal e do tamanho digitado
   custom?: boolean; // tamanho digitado pelo cliente
   base?: Size; // revelação/ampliação digitada: tamanho da tabela usado como referência
   extra?: number; // acréscimo por foto sobre o tamanho de referência
@@ -90,22 +90,27 @@ export const RETRO_SIZES: Size[] = [
   }, [{ min: 2, unit: 4 }, { min: 4, unit: 3.5 }, { min: 12, unit: 3 }, { min: 22, unit: 2.75 }, { min: 32, unit: 2.5 }, { min: 42, unit: 2.25 }, { min: 50, unit: 2 }]),
 ];
 
-// Foto com ímã (só profissional): tamanhos próprios dentro de cada tipo, na subtabela "Revelação com ímã",
-// "Ampliação com ímã"… Preço fixo por foto (tabela de 03/11). 5 × 5 e 5 × 7: mínimo de 4.
+// Foto com ímã (todos os clientes, tabela de 01/12): tamanhos próprios dentro de cada tipo, na subtabela "Revelação com ímã",
+// "Ampliação com ímã"… Preço fixo por foto. 5 × 5: mínimo de 6; 5 × 7: mínimo de 4.
 // Tamanho real da máquina igual ao da revelação/ampliação de mesma medida.
 const ima = (group: SizeGroup, w: number, h: number, price: number, real?: PrintSize, min?: number): Size =>
   ({ ...cm(w, h), id: `ima-${w}x${h}`, label: `${num(w)} × ${num(h)} cm com ímã`, group, magnet: true, price, real, min });
 const withMagnet = (size: Size, price: number): Size =>
   ({ ...size, id: `ima-${size.id}`, label: `${size.label} com ímã`, magnet: true, steps: undefined, price });
 export const IMA_SIZES: Size[] = [
-  ima("revelacao", 5, 5, 1.2, undefined, 4), ima("revelacao", 5, 7, 1.2, undefined, 4), ima("revelacao", 6, 9, 2), ima("revelacao", 7, 10, 2),
-  ima("revelacao", 9, 12, 3.9, mm(89, 127)), ima("revelacao", 10, 15, 3.9, mm(102, 152)),
-  ima("revelacao", 13, 18, 6.6, mm(127, 178)), ima("revelacao", 15, 21, 6.6, mm(152, 216)),
-  ima("ampliacao", 20, 25, 11.6, mm(203, 254)), ima("ampliacao", 20, 30, 11.6, mm(203, 305)),
-  ima("ampliacao", 24, 30, 13.2, mm(240, 305)), ima("ampliacao", 25, 30, 13.2), ima("ampliacao", 30, 40, 29, mm(305, 406)), ima("ampliacao", 25, 45, 29),
-  // Retrô com ímã: mesma moldura da retrô. Instax: R$ 4,50 o par.
-  withMagnet(RETRO_SIZES[0], 4.4), withMagnet(RETRO_SIZES[1], 2.25),
+  ima("revelacao", 5, 5, 1.8, undefined, 6), ima("revelacao", 5, 7, 2.3, undefined, 4), ima("revelacao", 6, 9, 4), ima("revelacao", 7, 10, 4),
+  ima("revelacao", 9, 12, 5.5, mm(89, 127)), ima("revelacao", 10, 15, 5.5, mm(102, 152)),
+  ima("revelacao", 13, 18, 10, mm(127, 178)), ima("revelacao", 15, 21, 10, mm(152, 216)),
+  ima("ampliacao", 20, 25, 15, mm(203, 254)), ima("ampliacao", 20, 30, 15, mm(203, 305)),
+  ima("ampliacao", 30, 40, 35, mm(305, 406)), ima("ampliacao", 30, 45, 37, mm(305, 457)),
+  // Retrô com ímã: mesma moldura da retrô. Polaroid R$ 8,00; Instax R$ 8,00 o par (2 fotos).
+  withMagnet(RETRO_SIZES[0], 8), withMagnet(RETRO_SIZES[1], 4),
 ];
+/** Cliente profissional com ímã: continua a tabela de 03/11 (mais barata). 30 × 45 não tinha: segue a de todos. */
+const PRO_IMA_PRICES: Record<string, number> = {
+  "ima-5x5": 1.2, "ima-5x7": 1.2, "ima-6x9": 2, "ima-7x10": 2, "ima-9x12": 3.9, "ima-10x15": 3.9, "ima-13x18": 6.6, "ima-15x21": 6.6,
+  "ima-20x25": 11.6, "ima-20x30": 11.6, "ima-30x40": 29, "ima-polaroid": 4.4, "ima-instax": 2.25,
+};
 
 // Tabelas da loja (imagens de WhatsApp de 16/10). Grandes formatos: lista aprovada; outros tamanhos sob consulta.
 export const SIZES: Size[] = [
@@ -167,8 +172,8 @@ export function sizeById(id: SizeId): Size {
 }
 /** `proNote`: aviso para o cliente profissional (preço único, sem faixa de quantidade; foto com ímã na subtabela). */
 export const SIZE_GROUPS: { id: SizeGroup; label: string; item: string; note: string; proNote?: string }[] = [
-  { id: "revelacao", label: "Revelação", item: "Revelação", note: "Quanto mais fotos do mesmo tamanho, menor o preço. Tamanho digitado: preço do tamanho em que ele cabe + R$ 1,00. Pronto em 1 hora após o pagamento.",
-    proNote: "Tabela profissional: preço único por foto, em qualquer quantidade. Tamanho digitado segue o preço normal. Com ímã: 5 × 5 e 5 × 7 com mínimo de 4 fotos. Pronto em 1 hora após o pagamento." },
+  { id: "revelacao", label: "Revelação", item: "Revelação", note: "Quanto mais fotos do mesmo tamanho, menor o preço. Tamanho digitado: preço do tamanho em que ele cabe + R$ 1,00. Com ímã: preço fixo por foto; 5 × 5 com mínimo de 6 fotos e 5 × 7 com mínimo de 4. Pronto em 1 hora após o pagamento.",
+    proNote: "Tabela profissional: preço único por foto, em qualquer quantidade. Tamanho digitado segue o preço normal. Com ímã: 5 × 5 com mínimo de 6 fotos e 5 × 7 com mínimo de 4. Pronto em 1 hora após o pagamento." },
   { id: "retro", label: "Fotos retrô", item: "Foto retrô", note: "Estilo Polaroid e Instax, com a moldura branca. Quanto mais fotos do mesmo modelo, menor o preço. Instax: sempre em número par. Pronto em 1 hora após o pagamento.",
     proNote: "Tabela profissional: preço único por foto, em qualquer quantidade. Instax: sempre em número par. Instax ou Polaroid já montada: escolha Revelação 7 × 10 ou 10 × 15 com ímã. Pronto em 1 hora após o pagamento." },
   { id: "ampliacao", label: "Ampliações", item: "Ampliação", note: "Preço por foto: de 1 a 10 ou acima de 10 do mesmo tamanho. Tamanho digitado: preço do tamanho em que ele cabe + R$ 3,00. Pronto em 1 hora após o pagamento.",
@@ -237,13 +242,13 @@ export function stepLabel(size: Size, i: number) {
 /**
  * Tabela de Revelação Profissional (clientes que se cadastraram pelo convite): preço único por foto,
  * sem faixa de quantidade. Só os tamanhos da tabela; os outros (tamanho digitado…) seguem o preço normal.
- * Retrô sem ímã (03/11): Instax R$ 0,70 e Polaroid R$ 1,50. Foto com ímã: o preço fixo de cada tamanho.
+ * Retrô sem ímã (03/11): Instax R$ 0,70 e Polaroid R$ 1,50. Foto com ímã: tabela profissional própria (PRO_IMA_PRICES).
  */
 export const PRO_PRICES: Record<string, number> = {
   "9x12": 1, "10x15": 1, "13x18": 2, "15x21": 2, "20x25": 4.3, "20x30": 4.3, "24x30": 5.4, "30x30": 8,
   "30x40": 14, "30x45": 14, "30x60": 30, "40x50": 58, "45x60": 58, "50x60": 65, "50x70": 74, "50x75": 74, "60x100": 120,
   instax: 0.7, polaroid: 1.5,
-  ...Object.fromEntries(IMA_SIZES.map((size) => [size.id, size.price!])),
+  ...Object.fromEntries(IMA_SIZES.map((size) => [size.id, PRO_IMA_PRICES[size.id] ?? size.price!])),
 };
 
 /** Preço de um tamanho: cada tamanho conta a sua própria faixa. `pro`: cliente profissional (tabela própria). */

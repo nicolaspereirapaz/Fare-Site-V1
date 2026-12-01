@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customSize, layout, listedMatch, minimumIssues, pricing, sizeById, summarize, type Photo } from "@/components/fotos/catalog";
+import { customSize, layout, listedMatch, minimumIssues, pricing, sizeById, SIZES, summarize, type Photo } from "@/components/fotos/catalog";
 import { photoFromName, photoItemName } from "@/components/staff/photoItems";
 
 const photo = (sizeId: string, copies = 1): Photo => ({
@@ -76,13 +76,23 @@ describe("profissional: retrô e foto com ímã (tabela de 03/11)", () => {
     expect(pricing("polaroid", 1).unit).toBe(8);
   });
 
-  it("foto com ímã: preço fixo, Instax R$ 4,50 o par, mínimo de 4 no 5 × 5 e 5 × 7, sem tamanho digitado", () => {
+  it("foto com ímã: profissional segue a tabela de 03/11 (30 × 45 não tinha: preço de todos)", () => {
     expect(pricing("ima-5x7", 4, true).unit).toBe(1.2);
-    expect(pricing("ima-25x45", 1, true).unit).toBe(29);
+    expect(pricing("ima-30x40", 1, true).unit).toBe(29);
+    expect(pricing("ima-30x45", 1, true).unit).toBe(37);
     expect(pricing("ima-polaroid", 1, true).unit).toBe(4.4);
     expect(pricing("ima-instax", 2, true).total).toBe(4.5);
-    expect(minimumIssues([photo("ima-5x5", 3)])).toEqual(["5 × 5 com ímã: mínimo de 4 fotos."]);
-    expect(minimumIssues([photo("ima-5x5", 4)])).toEqual([]);
+  });
+
+  it("foto com ímã para todos (tabela de 01/12): preço fixo, Instax R$ 8,00 o par, mínimo de 6 no 5 × 5 e 4 no 5 × 7", () => {
+    const prices = { "ima-5x5": 1.8, "ima-5x7": 2.3, "ima-6x9": 4, "ima-7x10": 4, "ima-9x12": 5.5, "ima-10x15": 5.5, "ima-13x18": 10, "ima-15x21": 10,
+      "ima-20x25": 15, "ima-20x30": 15, "ima-30x40": 35, "ima-30x45": 37, "ima-polaroid": 8, "ima-instax": 4 };
+    for (const [id, unit] of Object.entries(prices)) expect([id, pricing(id, 6).unit]).toEqual([id, unit]);
+    expect(pricing("ima-instax", 2).total).toBe(8);
+    expect(SIZES.filter((size) => size.magnet).map((size) => size.id).sort()).toEqual(Object.keys(prices).sort());
+    expect(minimumIssues([photo("ima-5x5", 5)])).toEqual(["5 × 5 com ímã: mínimo de 6 fotos."]);
+    expect(minimumIssues([photo("ima-5x5", 6)])).toEqual([]);
+    expect(minimumIssues([photo("ima-5x7", 3)])).toEqual(["5 × 7 com ímã: mínimo de 4 fotos."]);
     expect(minimumIssues([photo("ima-instax", 3)])).toEqual(["Instax 5,5 × 8,5 com ímã: escolha um número par de fotos."]);
     expect(sizeById("ima-instax").frame).toBe(sizeById("instax").frame);
   });
@@ -97,7 +107,7 @@ describe("profissional: retrô e foto com ímã (tabela de 03/11)", () => {
   it("nome vai e volta (orçamento da equipe e pasta)", () => {
     expect(photoItemName({ sizeId: "ima-10x15", paper: "fosco" })).toBe("Revelação 10 × 15 cm com ímã · papel Fosco");
     expect(photoFromName("Revelação 10 × 15 cm com ímã · papel Fosco")).toEqual({ sizeId: "ima-10x15", paper: "fosco" });
-    expect(photoFromName("Ampliação 25 × 45 cm com ímã")).toEqual({ sizeId: "ima-25x45" });
+    expect(photoFromName("Ampliação 30 × 45 cm com ímã")).toEqual({ sizeId: "ima-30x45" });
     expect(photoFromName("Foto retrô Instax 5,5 × 8,5 cm com ímã")).toEqual({ sizeId: "ima-instax" });
   });
 });

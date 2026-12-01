@@ -8,6 +8,7 @@ import { addMessage, AtendimentoError, getConversation, listContactMedia, type S
 import { createPhotoLink } from "@/lib/photoLinks/links";
 import { createPhotoOrder, PhotoOrderError } from "@/lib/photoOrders/finalize";
 import { removeUpload, saveUpload } from "@/lib/photoOrders/uploads";
+import { setPhotoOrderCreator } from "@/lib/photoOrders/repository";
 
 export type ChatPhotoOrderInput = {
   messageIds: string[];
@@ -77,7 +78,8 @@ export async function createChatPhotoOrder(db: DatabaseSync, conversationId: str
         contrast: 0,
         saturation: 0,
       })),
-    }, { staff: true });
+    });
+    if (result.order.orderId) setPhotoOrderCreator(db, result.order.orderId, staff.name);
     const size = sizeById(input.sizeId).label.replace(" cm", "");
     addMessage(db, {
       conversationId,

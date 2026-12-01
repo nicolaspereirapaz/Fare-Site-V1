@@ -51,6 +51,8 @@ export type BackofficeOrder = {
   finance?: OrderFinance | null;
   /** Aviso de pedido pronto no WhatsApp (só em Finalizado). */
   pickupNotice?: PickupNotice | null;
+  /** Quem da equipe criou o pedido (etiqueta pequena no cartão). */
+  createdBy?: string;
 };
 
 /** Nomes das situações no painel interno. */
@@ -193,10 +195,11 @@ function OrdersBoard({ freshOrderId, onFreshShown, search = "" }: { freshOrderId
     title: order.customerCompany || order.customerName,
     total: order.total,
     finance: order.finance,
-    badge: order.photos || order.professional ? (
+    badge: order.photos || order.professional || order.createdBy ? (
       <>
         {order.photos ? <span className="kb-tag kb-tag-photos">Fotos</span> : null}
         {order.professional ? <span className="kb-tag kb-tag-pro">Cliente profissional</span> : null}
+        {order.createdBy ? <span className="kb-tag kb-tag-creator" title={`Criado por ${order.createdBy}`}>{order.createdBy.trim().split(/\s+/)[0]}</span> : null}
       </>
     ) : undefined,
     // Finalizado: como está o aviso ao cliente (falha em vermelho) e quando o cartão sai do quadro.

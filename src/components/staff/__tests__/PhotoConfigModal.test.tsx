@@ -22,7 +22,7 @@ describe("foto no orçamento da equipe", () => {
   it("abre em Ampliações (lista inclui os tamanhos com ímã, de preço fixo)", () => {
     render(<PhotoConfigModal onClose={vi.fn()} onSave={vi.fn()} start={{ sizeId: "20x20" }} />);
     expect(screen.getByRole("radio", { name: "Ampliações" })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("radio", { name: /20 × 25 com ímã/ })).toHaveTextContent("11,60");
+    expect(screen.getByRole("radio", { name: /20 × 25 com ímã/ })).toHaveTextContent("15,00");
   });
 
   it("quantidade e tamanho; custo zero e preço da tabela; a equipe pode trocar o preço; papel a definir por padrão", async () => {

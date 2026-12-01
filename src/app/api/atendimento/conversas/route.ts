@@ -1,12 +1,12 @@
-import { aiEnabled, AtendimentoError, listConversations, markAllConversationsRead } from "@/lib/atendimento/repository";
+import { aiEnabled, AtendimentoError, listConversations, markAllConversationsRead, transfersFor } from "@/lib/atendimento/repository";
 import { atendimentoDb, json, readJson, withStaff } from "@/lib/atendimento/server";
 
 export const dynamic = "force-dynamic";
 
-/** Todas as conversas (todos os vendedores veem todas), mais recentes primeiro. */
-export const GET = withStaff(() => {
+/** Todas as conversas (todos os vendedores veem todas), mais recentes primeiro, e as transferências de quem está vendo. */
+export const GET = withStaff((staff) => {
   const db = atendimentoDb();
-  return json({ conversations: listConversations(db), aiEnabled: aiEnabled(db) });
+  return json({ conversations: listConversations(db), aiEnabled: aiEnabled(db), transfers: transfersFor(db, staff.id) });
 });
 
 /** Ação na lista: "todas_lidas" zera as não lidas de todas as conversas. */

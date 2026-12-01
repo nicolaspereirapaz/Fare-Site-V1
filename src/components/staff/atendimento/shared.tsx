@@ -1,13 +1,13 @@
 "use client";
 
 import { Fragment, type ReactNode } from "react";
-import type { Conversation, Message, QuickReply } from "@/lib/atendimento/types";
+import type { Conversation, Message, QuickReply, Transfer } from "@/lib/atendimento/types";
 import type { LinkedCustomer } from "@/lib/atendimento/customer";
 import { parseWhatsApp, stripWhatsApp, type WaNode } from "@/lib/atendimento/waFormat";
 
 export { stripWhatsApp };
 
-export type { Conversation, Message, QuickReply, LinkedCustomer };
+export type { Conversation, Message, QuickReply, LinkedCustomer, Transfer };
 
 export type StaffUser = { id: string; name: string; role: string };
 

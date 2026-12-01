@@ -212,3 +212,5 @@
 [data-atd-theme="dark"] .at-deleted { color: #8696a0; }
 [data-atd-theme="dark"] .at-note-actions button { color: #e0b84d; }
 [data-atd-theme="dark"] .at-note-actions button:hover { background: #3d3415; }
+[data-atd-theme="dark"] .at-staff-tag { background: #1c2d4a; color: #9cc3f7; }
+[data-atd-theme="dark"] .at-transfer-note { background: #1c2433; border-left-color: #5d93e6; }

@@ -10,3 +10,5 @@
 /* Finalizado: aviso de pedido pronto no WhatsApp (falha em vermelho). */
 .kb-notice { color: var(--muted); }
 .kb-notice.is-failed { color: #a12a2a; font-weight: 600; }
+/* Quem da equipe criou o pedido. */
+.kb-tag.kb-tag-creator { margin-left: 4px; background: #e9ebf3; color: #1d2447; }

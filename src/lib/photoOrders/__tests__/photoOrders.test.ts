@@ -180,7 +180,7 @@ describe("pedido de fotos", () => {
           { ...edits, landscape: true, uploadId: b.id, sizeId: "ima-5x7", paper: "brilho", copies: 2 },
           { ...edits, landscape: false, uploadId: c.id, sizeId: "ima-9x12", paper: "brilho", copies: 2 },
         ],
-      }, { staff: true });
+      });
       const five = path.join(order.folder, "5x7 com ímã Brilho");
       expect(readdirSync(five).sort()).toEqual(["folha-01 (fotos 01 e 02).jpg", "folha-02 (foto 02).jpg"]);
       expect(readdirSync(path.join(order.folder, "9x12 com ímã Brilho"))).toEqual(["foto-03 (2 copias).jpg"]);
@@ -225,16 +225,14 @@ describe("pedido de fotos", () => {
         .rejects.toThrow("número par");
     });
 
-    it("foto com ímã: só profissional; pasta própria, preço fixo e mínimo de 4 no 5 × 5", async () => {
+    it("foto com ímã: qualquer cliente (preço de todos), profissional com a tabela dele; pasta própria e mínimo de 6 no 5 × 5", async () => {
       const base = { customer: { name: "Bia Pro", phone: "(11) 97777-1111" }, delivery: "retirada" as const };
       const sent = await upload("ima.jpg", 1200, 1800);
       const photo = { ...edits, uploadId: sent.id, sizeId: "ima-10x15", paper: "brilho" as const, copies: 3 };
-      await expect(createPhotoOrder(database, { id: "comum" }, { ...base, photos: [photo] })).rejects.toThrow("só para clientes profissionais");
-      // Pela equipe (Atendimento): qualquer cliente, mesmo preço fixo.
-      const staffOrder = await createPhotoOrder(database, { id: "comum" }, { ...base, photos: [{ ...photo, uploadId: (await upload("ima2.jpg", 1200, 1800)).id }] }, { staff: true });
-      expect(staffOrder.order.totalCents).toBe(1170);
+      const common = await createPhotoOrder(database, { id: "comum" }, { ...base, photos: [{ ...photo, uploadId: (await upload("ima2.jpg", 1200, 1800)).id }] });
+      expect(common.order.totalCents).toBe(1650); // 3 × R$ 5,50
       setProfessional(database, "pro-1", true, "Equipe");
-      await expect(createPhotoOrder(database, { id: "pro-1" }, { ...base, photos: [{ ...photo, sizeId: "ima-5x5" }] })).rejects.toThrow("5 × 5 com ímã: mínimo de 4 fotos");
+      await expect(createPhotoOrder(database, { id: "pro-1" }, { ...base, photos: [{ ...photo, sizeId: "ima-5x5", copies: 5 }] })).rejects.toThrow("5 × 5 com ímã: mínimo de 6 fotos");
       const { order, whatsappUrl } = await createPhotoOrder(database, { id: "pro-1" }, { ...base, photos: [photo] });
       expect(order.totalCents).toBe(1170); // 3 × R$ 3,90
       // Confirmação do profissional vai para o WhatsApp dos profissionais.

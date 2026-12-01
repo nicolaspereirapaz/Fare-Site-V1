@@ -60,11 +60,31 @@ export type Conversation = {
   customerName: string | null;
   /** Empresa desse cadastro, lida na hora (busca e "Cliente · Empresa" na lista). */
   customerCompany?: string | null;
+  /** Último vendedor que respondeu o cliente (etiqueta azul no Atendimento). */
+  lastStaffName?: string | null;
   createdAt: string;
   updatedAt: string;
 };
 
-export type AuthorKind = "cliente" | "ia" | "vendedor" | "sistema" | "nota";
+/** Pedido para passar a conversa a outra pessoa da equipe: ela aceita (fica com a conversa) ou recusa (fica com quem pediu). */
+export type TransferStatus = "pendente" | "aceita" | "recusada" | "cancelada";
+export type Transfer = {
+  id: string;
+  conversationId: string;
+  /** Nome do contato na hora (para o aviso). */
+  contactName: string;
+  fromStaffId: string;
+  fromStaffName: string;
+  toStaffId: string;
+  toStaffName: string;
+  /** Recado de quem transferiu. */
+  note: string;
+  status: TransferStatus;
+  createdAt: string;
+  answeredAt: string | null;
+};
+
+export type AuthorKind ="cliente" | "ia" | "vendedor" | "sistema" | "nota";
 
 /** Avisos do sistema e notas internas: só a equipe vê; nunca vão ao cliente nem à IA. */
 export const isInternal = (author: AuthorKind) => author === "sistema" || author === "nota";

@@ -184,6 +184,16 @@ describe("histórico do pedido no painel", () => {
     expect(payload.orders[0].history).toEqual([{ status: "criando_arte", at: "2026-10-09T10:12:00.000Z", by: "Joana" }]);
   });
 
+  it("quem criou: o do balcão (finance) vale; senão o do pedido de fotos; pedido do site fica sem", async () => {
+    const getSession = vi.fn().mockResolvedValue({ user: { id: "user-1", role: "vendedor" } });
+    const orders = [buildOrder({ id: "balcao" }), buildOrder({ id: "fotos" }), buildOrder({ id: "site" })];
+    const finance = (order: { id: string }) => (order.id === "balcao" ? ({ createdBy: "Bia" } as never) : null);
+    const creator = (order: { id: string }) => (order.id === "site" ? null : "Ana Souza");
+    const handler = createListBackofficeOrdersHandler(getSession, () => orders, undefined, finance, undefined, undefined, creator);
+    const payload = await (await handler(listRequest())).json();
+    expect(payload.orders.map((order: { createdBy?: string }) => order.createdBy ?? null)).toEqual(["Bia", "Ana Souza", null]);
+  });
+
   it("sem fonte de histórico, devolve lista vazia", async () => {
     const getSession = vi.fn().mockResolvedValue({ user: { id: "user-1", role: "vendedor" } });
     const payload = await (await createListBackofficeOrdersHandler(getSession, () => [buildOrder({ id: "order-1" })])(listRequest())).json();

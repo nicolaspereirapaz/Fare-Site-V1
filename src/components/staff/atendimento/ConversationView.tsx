@@ -4,6 +4,7 @@ import Link from "next/link";
 import { InteractiveOptions } from "./InteractiveOptions";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
+  ArrowRightLeft,
   Bot,
   CheckCheck,
   CheckCircle2,
@@ -36,7 +37,8 @@ import {
 import { MediaDialog } from "@/components/staff/atendimento/MediaDialog";
 import { ForwardDialog } from "@/components/staff/atendimento/ForwardDialog";
 import { PhotoViewer } from "@/components/staff/atendimento/PhotoViewer";
-import { TagChips, TagEditor } from "@/components/staff/atendimento/tags";
+import { StaffTag, TagChips, TagEditor } from "@/components/staff/atendimento/tags";
+import { TransferDialog } from "@/components/staff/atendimento/TransferDialog";
 import { formatSeconds, useRecorder } from "@/components/staff/atendimento/recorder";
 import { useAiEnabled } from "@/components/staff/atendimento/aiStatus";
 import { ContactAvatar } from "@/components/staff/atendimento/ContactAvatar";
@@ -242,6 +244,7 @@ export function ConversationView({
                   <span className="at-item-bottom">
                     <StatusChip status={conversation.status} />
                     {conversation.channel === "simulador" ? <span className="at-sim-tag">Teste</span> : null}
+                    <StaffTag name={conversation.lastStaffName} />
                     <TagChips small tags={conversation.tags} />
                   </span>
                 </span>
@@ -374,6 +377,8 @@ function ChatPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [returning, setReturning] = useState(false);
+  const [transferring, setTransferring] = useState(false);
+  const closeTransfer = useCallback(() => setTransferring(false), []);
   const [aiThinking, setAiThinking] = useState(false);
   const aiOn = useAiEnabled();
   const [mediaOpen, setMediaOpen] = useState(false);
@@ -575,6 +580,7 @@ function ChatPanel({
             <p>
               {group ? "Grupo do WhatsApp" : formatPhone(conversation.phone)}
               {conversation.channel === "simulador" ? <span className="at-sim-tag">Teste</span> : null}
+              <StaffTag name={conversation.lastStaffName} />
               {conversation.customerRef ? (
                 <Link className="at-customer-link" href={`/equipe/clientes/${encodeURIComponent(conversation.customerRef)}`} title="Abrir o cadastro do site">
                   <IdCard aria-hidden="true" size={13} /> Cadastro: {conversation.customerName || "abrir"}
@@ -613,6 +619,9 @@ function ChatPanel({
                 <Bot aria-hidden="true" size={16} /> Devolver para IA
               </button>
             ) : null}
+            <button className="at-btn at-btn-quiet" disabled={busy} onClick={() => setTransferring(true)} title="Passar a conversa para outra pessoa da equipe" type="button">
+              <ArrowRightLeft aria-hidden="true" size={16} /> Transferir
+            </button>
             {conversation.status !== "finalizada" ? (
               <button className="at-btn at-btn-quiet" disabled={busy} onClick={() => void act("finalizar")} type="button">
                 <CheckCircle2 aria-hidden="true" size={16} /> Finalizar
@@ -726,6 +735,16 @@ function ChatPanel({
             onDone={() => {
               setForwarding(false);
               setPicked(null);
+            }}
+          />
+        ) : null}
+        {transferring ? (
+          <TransferDialog
+            conversation={conversation}
+            onClose={closeTransfer}
+            onSent={(updated) => {
+              setTransferring(false);
+              onChanged(updated);
             }}
           />
         ) : null}

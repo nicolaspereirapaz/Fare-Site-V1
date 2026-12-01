@@ -200,6 +200,18 @@ export function PriceTable({ group, counts }: { group: SizeGroup; counts?: Recor
     );
   }
   const hit = (on: boolean) => (on ? "fp-hit" : undefined);
+  // Com ímã (todos os clientes): preço fixo por foto, numa subtabela abaixo da tabela do tipo.
+  const magnetTable = magnets.length ? (
+    <div className="quantity-range-table fp-price-sub">
+      <div className="quantity-range-head fp-price-row two"><span>{groupOf(group).item} com ímã</span><span>Por foto</span></div>
+      {magnets.map((size) => (
+        <div className="quantity-range-row fp-price-row two" key={size.id}>
+          <span>{size.label.replace(" com ímã", "")}{size.min ? ` (mínimo ${size.min})` : ""}</span>
+          <strong className={hit(count(size.id) > 0)}>{brl(size.price!)}{(size.frame?.slots.length ?? 1) > 1 ? ` (${brl(size.price! * 2)} o par)` : ""}</strong>
+        </div>
+      ))}
+    </div>
+  ) : null;
   const ordered = Object.keys(counts ?? {}).filter((id) => count(id) > 0).map(sizeById);
   const inTier = (tier: (typeof TIERS)[number], col: "p" | "m") =>
     ordered.some((size) => size.group === "revelacao" && size.tier === col && count(size.id) >= tier.min && (tier.max === null || count(size.id) <= tier.max));
@@ -225,6 +237,7 @@ export function PriceTable({ group, counts }: { group: SizeGroup; counts?: Recor
             </div>
           ))}
         </div>
+        {magnetTable}
         {anyHit ? <p className="fp-hit-legend"><i className="fp-hit-swatch" /> Preço das suas fotos agora</p> : null}
       </div>
     );
@@ -279,6 +292,7 @@ export function PriceTable({ group, counts }: { group: SizeGroup; counts?: Recor
           </>
         ) : null}
       </div>
+      {magnetTable}
       {anyHit ? (
         <p className="fp-hit-legend">
           <i className="fp-hit-swatch" /> Preço das suas fotos agora
@@ -323,8 +337,8 @@ export function SizePicker({ value, onChange, layout: kind = "chips", below }: {
       {/* Em grandes formatos a lista é longa e digitar é comum: o campo fica aberto e vem antes. */}
       {group === "grande" ? <CustomSizeForm group={group} key={`${group}-${value ?? ""}`} onPick={onChange} value={value} /> : null}
       <div className="sp-options" role="tabpanel">
-        {/* Com ímã: só profissional (ou foto que a equipe já pôs nesse tamanho). */}
-        {[...SIZES.filter((size) => size.group === group && (pro || !size.magnet || size.id === value)), ...(value && !isListed(value) && sizeById(value).group === group ? [sizeById(value)] : [])].map((size) => {
+        {/* Com ímã: para todos os clientes (preço fixo por foto). */}
+        {[...SIZES.filter((size) => size.group === group), ...(value && !isListed(value) && sizeById(value).group === group ? [sizeById(value)] : [])].map((size) => {
           const hint = pro && PRO_PRICES[size.id] !== undefined ? brl(PRO_PRICES[size.id]) : sizePriceHint(size);
           return (
             <button aria-pressed={value === size.id} className={value === size.id ? "active" : ""} key={size.id} onClick={() => onChange(size.id)} type="button">

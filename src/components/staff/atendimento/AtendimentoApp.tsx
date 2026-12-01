@@ -10,8 +10,12 @@ import { ConversationsKanban } from "@/components/staff/atendimento/Conversation
 import { QuickRepliesDialog } from "@/components/staff/atendimento/QuickRepliesDialog";
 import { NewConversationDialog } from "@/components/staff/atendimento/NewConversationDialog";
 import { StatusDialog } from "@/components/staff/atendimento/StatusDialog";
+import { TransferPrompt } from "@/components/staff/atendimento/TransferDialog";
 import { AiEnabledContext } from "@/components/staff/atendimento/aiStatus";
-import { api, displayName, type Conversation, type QuickReply, type StaffUser } from "@/components/staff/atendimento/shared";
+import { api, displayName, type Conversation, type QuickReply, type StaffUser, type Transfer } from "@/components/staff/atendimento/shared";
+
+type Transfers = { incoming: Transfer[]; answered: Transfer[] };
+const NO_TRANSFERS: Transfers = { incoming: [], answered: [] };
 import type { ConversationStatus } from "@/lib/atendimento/types";
 
 type View = "conversas" | "quadro";
@@ -88,6 +92,8 @@ export function AtendimentoApp({
     }
   }
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [transfers, setTransfers] = useState<Transfers>(NO_TRANSFERS);
+  const seenTransfers = useRef<Set<string>>(new Set());
   const permission = useSyncExternalStore(noSubscribe, readPermission, () => "default" as const);
   const [askedPermission, setAskedPermission] = useState<NotificationPermission | null>(null);
   const alerts = askedPermission ?? permission;
@@ -102,9 +108,26 @@ export function AtendimentoApp({
     setSelectedId(id);
   }, []);
 
-  const applyList = useCallback((data: { conversations: Conversation[]; aiEnabled?: boolean }) => {
+  const applyList = useCallback((data: { conversations: Conversation[]; aiEnabled?: boolean; transfers?: Transfers }) => {
       setConversations(data.conversations);
       if (typeof data.aiEnabled === "boolean") setAiOn(data.aiEnabled);
+      if (data.transfers) {
+        const next = data.transfers;
+        // Pedido novo para mim: aviso também no computador (se a aba estiver escondida).
+        if (document.hidden) {
+          const fresh = next.incoming.filter((transfer) => !seenTransfers.current.has(transfer.id));
+          const byId = new Map(data.conversations.map((conversation) => [conversation.id, conversation]));
+          notifyDesktop(
+            fresh.flatMap((transfer) => {
+              const conversation = byId.get(transfer.conversationId);
+              return conversation ? [{ conversation, title: `${transfer.fromStaffName} quer transferir ${transfer.contactName} para você` }] : [];
+            }),
+            openFromAlert,
+          );
+        }
+        for (const transfer of next.incoming) seenTransfers.current.add(transfer.id);
+        setTransfers(next);
+      }
       setError(null);
       setLoaded(true);
 
@@ -125,7 +148,7 @@ export function AtendimentoApp({
 
   const refresh = useCallback(
     () =>
-      api<{ conversations: Conversation[]; aiEnabled: boolean }>("/api/atendimento/conversas")
+      api<{ conversations: Conversation[]; aiEnabled: boolean; transfers: Transfers }>("/api/atendimento/conversas")
         .then(applyList)
         .catch((loadError: unknown) => setError(loadError instanceof Error ? loadError.message : "Erro ao carregar as conversas.")),
     [applyList],
@@ -283,6 +306,13 @@ export function AtendimentoApp({
         />
       )}
 
+      <TransferPrompt
+        onAnswered={(transfer, accepted) => {
+          if (accepted) open(transfer.conversationId);
+          void refresh();
+        }}
+        transfers={transfers}
+      />
       {starting ? <NewConversationDialog initial={contact} onClose={closeStart} onStarted={onStarted} /> : null}
       {postingStatus ? <StatusDialog onClose={closeStatus} onPosted={onStatusPosted} /> : null}
       {editingReplies ? <QuickRepliesDialog onChanged={setQuickReplies} onClose={closeReplies} quickReplies={quickReplies} /> : null}

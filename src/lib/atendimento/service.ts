@@ -17,6 +17,7 @@ import {
   holdForSeller,
   listMessages,
   customerReplied,
+  finishConversation,
   reopenConversation,
   handOffToStaff,
   openForStaff,
@@ -261,4 +262,26 @@ export function nameTypedByCustomer(name: string, messages: Message[]) {
   if (first.length < 2) return false;
   const word = new RegExp(`(^|[^\\p{L}])${first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "u");
   return messages.some((message) => message.author === "cliente" && word.test(foldText(`${message.body} ${message.transcript ?? ""}`)));
+}
+
+/** Avaliação da loja no Google (mensagem que sai ao finalizar o atendimento). */
+export const REVIEW_URL = "https://g.page/r/CV9ml3mdet38EBM/review";
+
+/** "Oii Maria, tudo bem? …" com o primeiro nome do contato; sem nome, "Oii, tudo bem? …". */
+export function reviewRequestText(name: string) {
+  const first = firstName(name.trim()).trim();
+  return `Oii${first ? ` ${first}` : ""}, tudo bem? Poderia avaliar nosso atendimento, descrevendo brevemente o serviço que realizou conosco? Sua opinião é muito importante para nós!\n\n${REVIEW_URL}`;
+}
+
+/**
+ * Finaliza e pede ao cliente para avaliar o atendimento (sai pelo WhatsApp em nome de quem finalizou, sem assinatura).
+ * Grupo do WhatsApp ou conversa já finalizada: só finaliza, sem mensagem.
+ */
+export function finishAndAskReview(db: DatabaseSync, id: string, staff: StaffActor): { conversation: Conversation; messages: Message[] } {
+  const before = getConversation(db, id);
+  const conversation = finishConversation(db, id, staff);
+  if (before.status === "finalizada" || isGroupChat(before.waChatId)) return { conversation, messages: [] };
+  const body = reviewRequestText(before.customerName?.trim() || before.contactName);
+  const message = addMessage(db, { conversationId: id, author: "vendedor", authorName: staff.name, body, deliveredText: body });
+  return { conversation: getConversation(db, id), messages: [message] };
 }

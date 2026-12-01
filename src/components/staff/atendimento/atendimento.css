@@ -590,3 +590,8 @@ button.at-media-image { padding: 0; border: 0; background: none; cursor: zoom-in
 .at-forward-list label { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; cursor: pointer; }
 .at-forward-list label:hover { background: rgba(127, 127, 127, .12); }
 .at-forward-list small { color: var(--muted); }
+
+/* Etiqueta azul do último vendedor que respondeu; aviso de transferência. */
+.at-staff-tag { display: inline-flex; flex: none; align-items: center; gap: 3px; padding: 0 7px; border-radius: 999px; background: #dfeafb; color: #1b4f9c; font-size: 0.66rem; font-weight: 700; line-height: 1.6; white-space: nowrap; }
+.at-chat-title .at-staff-tag { margin-left: 6px; font-size: 0.72rem; }
+.at-transfer-note { margin: 0; padding: 10px 12px; border-left: 3px solid #2f6fd0; border-radius: 6px; background: #eef4fd; white-space: pre-wrap; }

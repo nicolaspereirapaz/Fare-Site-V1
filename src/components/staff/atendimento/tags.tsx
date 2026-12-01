@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { Plus, UserRound, X } from "lucide-react";
 import { useState } from "react";
 import { api, type Conversation } from "@/components/staff/atendimento/shared";
 
@@ -29,6 +29,17 @@ export function TagChips({ tags, small = false }: { tags: string[]; small?: bool
           {tag}
         </span>
       ))}
+    </span>
+  );
+}
+
+/** Etiqueta azul: último vendedor que respondeu (primeiro nome; o nome todo no título). */
+export function StaffTag({ name }: { name: string | null | undefined }) {
+  const full = name?.trim();
+  if (!full) return null;
+  return (
+    <span className="at-staff-tag" title={`Último a responder: ${full}`}>
+      <UserRound aria-hidden="true" size={11} /> {full.split(/\s+/)[0]}
     </span>
   );
 }

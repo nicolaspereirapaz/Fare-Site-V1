@@ -11,10 +11,13 @@ import {
   type ConversationStatus,
   DEFAULT_TAGS,
   isInternal,
+  isSellerStatus,
   type MediaKind,
   type Message,
   PIX_TOKEN,
   type QuickReply,
+  type Transfer,
+  type TransferStatus,
 } from "@/lib/atendimento/types";
 
 export type AtendimentoErrorCode = "CONVERSATION_NOT_FOUND" | "INVALID_REQUEST" | "QUICK_REPLY_NOT_FOUND" | "DUPLICATE_SHORTCUT";
@@ -113,6 +116,25 @@ export function runAtendimentoMigrations(db: DatabaseSync) {
   // v13: mensagem da loja editada ou apagada pela equipe (data; o painel mostra "editada" / "apagada").
   addColumn(db, "atd_messages", "edited_at", "TEXT");
   addColumn(db, "atd_messages", "deleted_at", "TEXT");
+  // v14: transferência de conversa entre vendedores (pendente -> aceita / recusada) e último vendedor que respondeu.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS atd_transfers (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL REFERENCES atd_conversations (id),
+      from_staff_id TEXT NOT NULL,
+      from_staff_name TEXT NOT NULL,
+      to_staff_id TEXT NOT NULL,
+      to_staff_name TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      answered_at TEXT,
+      sender_seen INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS atd_transfers_to ON atd_transfers (to_staff_id, status);
+    CREATE INDEX IF NOT EXISTS atd_transfers_from ON atd_transfers (from_staff_id, sender_seen);
+    CREATE INDEX IF NOT EXISTS atd_messages_author ON atd_messages (conversation_id, author, created_at);
+  `);
   // v7: anexo nas mensagens rápidas.
   for (const [column, definition] of [["media_file", "TEXT"], ["media_kind", "TEXT"], ["media_mime", "TEXT"], ["media_name", "TEXT"], ["media_size", "INTEGER"], ["media_thumb", "INTEGER NOT NULL DEFAULT 0"]]) {
     addColumn(db, "atd_quick_replies", column, definition);
@@ -226,6 +248,7 @@ function toConversation(row: ConversationRow): Conversation {
     // Nome atual do cadastro; o guardado na ligação fica de reserva (cadastro apagado ou tabela ausente).
     customerName: row.customer_ref ? String(row.customer_live_name ?? row.customer_name ?? "") : null,
     customerCompany: row.customer_ref && row.customer_company ? String(row.customer_company) : null,
+    lastStaffName: row.last_staff_name ? String(row.last_staff_name) : null,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };
@@ -414,7 +437,9 @@ export function conversationsSelect(db: DatabaseSync) {
     painel && `SELECT NULLIF(TRIM(name), '') FROM fare_panel_customers WHERE id = substr(${ref}, 8)`,
     conta && `SELECT NULLIF(TRIM(name), '') FROM user WHERE id = substr(${ref}, 7)`,
   );
-  return `SELECT *, ${company} AS customer_company, ${name} AS customer_live_name FROM atd_conversations`;
+  // Último vendedor que respondeu (painel: nome de quem mandou; celular: "Celular").
+  const lastStaff = `SELECT NULLIF(author_name, '') FROM atd_messages WHERE conversation_id = atd_conversations.id AND author = 'vendedor' ORDER BY created_at DESC, seq DESC LIMIT 1`;
+  return `SELECT *, ${company} AS customer_company, ${name} AS customer_live_name, (${lastStaff}) AS last_staff_name FROM atd_conversations`;
 }
 
 export function findConversation(db: DatabaseSync, id: string): Conversation | null {
@@ -613,7 +638,7 @@ function setStatus(
 }
 
 /** Evento do aviso do sistema (para o relatório da equipe). */
-export type SystemEvent = "fila" | "assumiu" | "finalizou" | "devolveu" | "moveu" | "cliente_respondeu" | "celular" | "reabriu";
+export type SystemEvent = "fila" | "assumiu" | "finalizou" | "devolveu" | "moveu" | "cliente_respondeu" | "celular" | "reabriu" | "transferiu" | "transferencia_aceita" | "transferencia_recusada";
 const system = (db: DatabaseSync, conversationId: string, body: string, event: SystemEvent, staff?: StaffActor | null) => {
   const message = addMessage(db, { conversationId, author: "sistema", body, authorName: staff?.name });
   db.prepare("UPDATE atd_messages SET event = ? WHERE id = ?").run(event, message.id);
@@ -706,6 +731,80 @@ export function finishConversation(db: DatabaseSync, id: string, staff: StaffAct
   setStatus(db, id, "finalizada", { staff: null });
   system(db, id, `${staff.name} finalizou o atendimento.`, "finalizou", staff);
   return getConversation(db, id);
+}
+
+// ---------- Transferência entre vendedores ----------
+
+function toTransfer(row: ConversationRow): Transfer {
+  return {
+    id: String(row.id),
+    conversationId: String(row.conversation_id),
+    contactName: String(row.contact_label ?? ""),
+    fromStaffId: String(row.from_staff_id),
+    fromStaffName: String(row.from_staff_name),
+    toStaffId: String(row.to_staff_id),
+    toStaffName: String(row.to_staff_name),
+    note: String(row.note ?? ""),
+    status: String(row.status) as TransferStatus,
+    createdAt: String(row.created_at),
+    answeredAt: row.answered_at === null ? null : String(row.answered_at),
+  };
+}
+
+const TRANSFER_SELECT = `SELECT t.*, COALESCE(NULLIF(TRIM(c.customer_name), ''), NULLIF(c.contact_name, ''), c.phone) AS contact_label
+  FROM atd_transfers t JOIN atd_conversations c ON c.id = t.conversation_id`;
+
+function getTransfer(db: DatabaseSync, id: string): Transfer {
+  const row = db.prepare(`${TRANSFER_SELECT} WHERE t.id = ?`).get(id) as ConversationRow | undefined;
+  if (!row) throw new AtendimentoError("INVALID_REQUEST", "Transferência não encontrada.");
+  return toTransfer(row);
+}
+
+/** Pede para passar a conversa a outra pessoa da equipe. Um pedido aberto por conversa: o novo substitui o anterior. */
+export function requestTransfer(db: DatabaseSync, conversationId: string, from: StaffActor, to: StaffActor, note: string): Transfer {
+  getConversation(db, conversationId);
+  if (!to.id || to.id === from.id) throw new AtendimentoError("INVALID_REQUEST", "Escolha outra pessoa da equipe.");
+  const cleanNote = note.trim().slice(0, 500);
+  const at = nowIso();
+  const id = randomUUID();
+  db.prepare("UPDATE atd_transfers SET status = 'cancelada', answered_at = ?, sender_seen = 1 WHERE conversation_id = ? AND status = 'pendente'").run(at, conversationId);
+  db.prepare(
+    `INSERT INTO atd_transfers (id, conversation_id, from_staff_id, from_staff_name, to_staff_id, to_staff_name, note, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'pendente', ?)`,
+  ).run(id, conversationId, from.id, from.name, to.id, to.name, cleanNote, at);
+  system(db, conversationId, `${from.name} pediu para transferir a conversa para ${to.name}.${cleanNote ? ` Recado: ${cleanNote}` : ""}`, "transferiu", from);
+  return getTransfer(db, id);
+}
+
+/** Quem recebeu responde. Aceitou: a conversa passa a ser dela (com a equipe). Recusou: fica com quem pediu, que é avisado. */
+export function answerTransfer(db: DatabaseSync, transferId: string, staff: StaffActor, accept: boolean): { transfer: Transfer; conversation: Conversation } {
+  const transfer = getTransfer(db, transferId);
+  if (transfer.toStaffId !== staff.id) throw new AtendimentoError("INVALID_REQUEST", "Essa transferência não é para você.");
+  if (transfer.status !== "pendente") throw new AtendimentoError("INVALID_REQUEST", "Essa transferência já foi respondida.");
+  db.prepare("UPDATE atd_transfers SET status = ?, answered_at = ? WHERE id = ?").run(accept ? "aceita" : "recusada", nowIso(), transferId);
+  const id = transfer.conversationId;
+  if (accept) {
+    const current = getConversation(db, id);
+    setStatus(db, id, isSellerStatus(current.status) ? current.status : "em_atendimento", { staff, handoffReason: current.handoffReason });
+    system(db, id, `${staff.name} aceitou a transferência de ${transfer.fromStaffName}. A conversa agora está com ${staff.name}.`, "transferencia_aceita", staff);
+  } else {
+    system(db, id, `${staff.name} recusou a transferência. A conversa continua com ${transfer.fromStaffName}.`, "transferencia_recusada", staff);
+  }
+  return { transfer: getTransfer(db, transferId), conversation: getConversation(db, id) };
+}
+
+/** Quem pediu já viu o aviso da resposta. */
+export function dismissTransferNotice(db: DatabaseSync, transferId: string, staff: StaffActor) {
+  db.prepare("UPDATE atd_transfers SET sender_seen = 1 WHERE id = ? AND from_staff_id = ?").run(transferId, staff.id);
+}
+
+/** Para o painel de cada pessoa: pedidos que esperam a resposta dela e respostas aos pedidos dela ainda não vistas. */
+export function transfersFor(db: DatabaseSync, staffId: string): { incoming: Transfer[]; answered: Transfer[] } {
+  const incoming = db.prepare(`${TRANSFER_SELECT} WHERE t.to_staff_id = ? AND t.status = 'pendente' ORDER BY t.created_at`).all(staffId) as ConversationRow[];
+  const answered = db
+    .prepare(`${TRANSFER_SELECT} WHERE t.from_staff_id = ? AND t.status IN ('aceita', 'recusada') AND t.sender_seen = 0 ORDER BY t.answered_at`)
+    .all(staffId) as ConversationRow[];
+  return { incoming: incoming.map(toTransfer), answered: answered.map(toTransfer) };
 }
 
 /**

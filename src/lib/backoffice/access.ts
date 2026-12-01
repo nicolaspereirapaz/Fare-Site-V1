@@ -50,6 +50,8 @@ export type BackofficeOrderSummary = {
   finance?: OrderFinance | null;
   /** Aviso de pedido pronto no WhatsApp (pedido em Finalizado). */
   pickupNotice?: PickupNotice | null;
+  /** Quem da equipe criou o pedido (etiqueta no quadro); ausente se foi o cliente pelo site. */
+  createdBy?: string;
 };
 
 export function resolveUserRole(user: { role?: unknown } | null | undefined): UserRole {
@@ -82,7 +84,8 @@ function calculateOrderSummaryTotal(items: Order["items"]): number {
   return cents / 100;
 }
 
-function toBackofficeOrderSummary(order: Order, history: OrderHistoryEntry[] = [], finance: OrderFinance | null = null, professional = false, pickupNotice: PickupNotice | null = null): BackofficeOrderSummary {
+function toBackofficeOrderSummary(order: Order, history: OrderHistoryEntry[] = [], finance: OrderFinance | null = null, professional = false, pickupNotice: PickupNotice | null = null, creator: string | null = null): BackofficeOrderSummary {
+  const createdBy = finance?.createdBy || creator;
   return {
     id: order.id,
     code: orderCode(order.id),
@@ -106,6 +109,7 @@ function toBackofficeOrderSummary(order: Order, history: OrderHistoryEntry[] = [
     ...(finance ? { finance } : {}),
     ...(professional ? { professional: true } : {}),
     ...(pickupNotice ? { pickupNotice } : {}),
+    ...(createdBy ? { createdBy } : {}),
   };
 }
 
@@ -126,6 +130,7 @@ export function createListBackofficeOrdersHandler(
   readFinance: (order: Order) => OrderFinance | null = () => null,
   isProfessionalOrder: (order: Order) => boolean = () => false,
   readPickupNotice: (order: Order) => PickupNotice | null = () => null,
+  readCreator: (order: Order) => string | null = () => null,
 ) {
   return async function listBackofficeOrders(request: Request): Promise<Response> {
     const session = await getSession({ headers: request.headers });
@@ -141,7 +146,7 @@ export function createListBackofficeOrdersHandler(
     const orders = listOrders();
 
     return Response.json({
-      orders: orders.map((order) => toBackofficeOrderSummary(order, listHistory(order), readFinance(order), isProfessionalOrder(order), readPickupNotice(order))),
+      orders: orders.map((order) => toBackofficeOrderSummary(order, listHistory(order), readFinance(order), isProfessionalOrder(order), readPickupNotice(order), readCreator(order))),
       counts: buildStatusCounts(orders),
     });
   };

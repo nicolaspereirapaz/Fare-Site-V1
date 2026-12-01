@@ -3,7 +3,6 @@ import {
   AtendimentoError,
   aiEnabled,
   assumeConversation,
-  finishConversation,
   getConversation,
   getMessage,
   listMessages,
@@ -16,10 +15,11 @@ import {
   markConversationRead,
   markConversationUnread,
   moveConversation,
+  requestTransfer,
   returnToAi,
 } from "@/lib/atendimento/repository";
-import { activeBrain, atendimentoDb, deliverInBackground, json, readJson, respondInBackground, text, withStaff } from "@/lib/atendimento/server";
-import { isAiThinking } from "@/lib/atendimento/service";
+import { activeBrain, atendimentoDb, deliverInBackground, json, readJson, respondInBackground, staffMember, text, withStaff } from "@/lib/atendimento/server";
+import { finishAndAskReview, isAiThinking } from "@/lib/atendimento/service";
 import { isConversationStatus, isGroupChat } from "@/lib/atendimento/types";
 import { changeMessage, reactToMessage } from "@/lib/atendimento/whatsapp";
 
@@ -51,7 +51,7 @@ export const GET = withStaff(async (_staff, request, context: Context) => {
   });
 });
 
-/** Ações: assumir (Em atendimento), devolver (para a IA), finalizar, mover (arrastar no quadro), lida e nao_lida. */
+/** Ações: assumir (Em atendimento), devolver (para a IA), finalizar, mover (arrastar no quadro), lida, nao_lida e transferir. */
 export const PATCH = withStaff(async (staff, request, context: Context) => {
   const { id } = await context.params;
   const db = atendimentoDb();
@@ -61,6 +61,12 @@ export const PATCH = withStaff(async (staff, request, context: Context) => {
     if (isGroupChat(getConversation(db, id).waChatId)) throw new AtendimentoError("INVALID_REQUEST", "Grupo do WhatsApp não tem IA: a equipe responde por aqui.");
     if (!aiEnabled(db)) throw new AtendimentoError("INVALID_REQUEST", "A IA está desligada. Ligue a IA no topo do Atendimento para devolver conversas para ela.");
     respondInBackground(db, id);
+  }
+  // Finalizar (botão, etapa ou arrastar no quadro): pede ao cliente para avaliar o atendimento.
+  if (body.action === "finalizar" || (body.action === "mover" && body.status === "finalizada")) {
+    const { conversation, messages } = finishAndAskReview(db, id, staff);
+    deliverInBackground(db, messages);
+    return json({ conversation });
   }
   switch (body.action) {
     case "etiquetas":
@@ -76,11 +82,15 @@ export const PATCH = withStaff(async (staff, request, context: Context) => {
       return json({ conversation: assumeConversation(db, id, staff) });
     case "devolver":
       return json({ conversation: returnToAi(db, id, staff, text(body.note, 400)) });
-    case "finalizar":
-      return json({ conversation: finishConversation(db, id, staff) });
     case "mover":
       if (!isConversationStatus(body.status)) throw new AtendimentoError("INVALID_REQUEST", "Etapa inválida.");
       return json({ conversation: moveConversation(db, id, body.status, staff) });
+    case "transferir": {
+      const to = staffMember(text(body.toStaffId, 80));
+      if (!to) throw new AtendimentoError("INVALID_REQUEST", "Pessoa da equipe não encontrada.");
+      requestTransfer(db, id, staff, to, text(body.note, 500));
+      return json({ conversation: getConversation(db, id) });
+    }
     case "lida":
       markConversationRead(db, id);
       return json({ conversation: getConversation(db, id) });
