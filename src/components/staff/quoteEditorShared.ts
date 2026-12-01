@@ -12,7 +12,8 @@ export type Product = {
   publicId: string; name: string; category: string; imageUrl: string; fareCode: string; supplierCode: string; supplier: string;
   /** Descrição do fornecedor (só vem na busca; orçamento salvo pode não ter). */
   description?: string;
-  variants: Array<{ label: string; cost: number; stock: number; imageUrl: string }>;
+  /** price: preço de venda fixo (só produtos da Loja, supplier "loja"). */
+  variants: Array<{ label: string; cost: number; stock: number; imageUrl: string; price?: number }>;
   spotOptions: SpotOption[];
 };
 export type Tecnica = Record<string, unknown> & { tipo: string };

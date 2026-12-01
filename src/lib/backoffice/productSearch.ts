@@ -66,7 +66,7 @@ export function parseStaffFilters(params: URLSearchParams): StaffFilters {
 export type StaffEntry<T> = {
   ref: T;
   name: string;
-  supplier: SupplierId;
+  supplier: SupplierId | "loja";
   category: string;
   variants: Array<{ label: string; cost: number; stock: number }>;
 };

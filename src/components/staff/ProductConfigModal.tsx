@@ -249,7 +249,7 @@ export function ProductConfigModal({ start, onSave, onClose, queue }: { start: M
                   <div className="qe-mgrid">
                     <div className="qe-field qe-mspan-2">
                       <span>Produto</span>
-                      <div className="qe-ro qe-ro-prod"><b>{product.name}</b><small>{product.fareCode} · {product.supplierCode}</small></div>
+                      <div className="qe-ro qe-ro-prod"><b>{product.name}</b><small>{product.fareCode ? `${product.fareCode} · ${product.supplierCode}` : product.supplierCode}</small></div>
                     </div>
                     <label className="qe-field">
                       <span>Cor</span>
@@ -275,7 +275,7 @@ export function ProductConfigModal({ start, onSave, onClose, queue }: { start: M
                       <span>Custo por peça (R$)</span>
                       <MoneyField ariaLabel="Custo por peça do produto" calculated={current?.cost ?? null} className="qe-num" onChange={setCostOverride} value={costOverride} />
                       <small className="qe-fhint">
-                        {costOverride ? <button className="qe-reset" onClick={() => setCostOverride("")} type="button">usar o do catálogo ({brl(current?.cost ?? 0)})</button> : "do catálogo · clique para alterar"}
+                        {costOverride ? <button className="qe-reset" onClick={() => setCostOverride("")} type="button">usar o {product.supplier === "loja" ? "do cadastro" : "do catálogo"} ({brl(current?.cost ?? 0)})</button> : `${product.supplier === "loja" ? "do cadastro da loja" : "do catálogo"} · clique para alterar`}
                       </small>
                     </label>
                   ) : (

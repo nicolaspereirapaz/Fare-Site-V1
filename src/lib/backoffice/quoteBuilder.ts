@@ -4,6 +4,7 @@ import { photoFromName } from "@/components/staff/photoItems";
 import { graficaFromName } from "@/components/staff/graficaItems";
 import { formatProductName } from "@/lib/text/names";
 import { isMockupFile } from "@/lib/backoffice/mockupFiles";
+import { isStoreSlug, storePublicIdOfSlug, storeSlug } from "@/lib/storeProducts";
 import type { ItemCosting, QuoteCartItem } from "@/lib/commerce";
 import type { SpotCustomization } from "@/lib/suppliers/spotCustomizations";
 import type { SupplierId } from "@/lib/xbz";
@@ -22,9 +23,11 @@ export type BuilderProduct = {
   /** Descrição do fornecedor (janela de detalhes da busca da equipe). */
   description?: string;
   fareCode: string;
-  supplier: SupplierId;
+  /** "loja": produto da prateleira da Fare (preço de venda fixo por cor, estoque próprio). */
+  supplier: SupplierId | "loja";
   supplierCode: string;
-  variants: Array<{ label: string; cost: number; stock: number; sku: string; imageUrl: string }>;
+  /** price: preço de venda fixo (só produtos da Loja). */
+  variants: Array<{ label: string; cost: number; stock: number; sku: string; imageUrl: string; price?: number }>;
   spotOptions: SpotCustomization[];
 };
 
@@ -175,16 +178,15 @@ export function buildQuoteItems(
       // 0 vale (item grátis); valor que só arredonda para R$ 0,00 (ex.: 0,004) é erro de digitação.
       if (draft.priceOverride !== undefined && (!(cents(draft.priceOverride) >= 0) || (draft.priceOverride !== 0 && cents(draft.priceOverride) === 0))) throw new Error("Preço de venda inválido.");
       const productCost = draft.costOverride ?? (variant ? variant.cost : (draft as Extract<DraftItem, { source: "avulso" }>).cost);
-      // Fora do catálogo: só o transporte digitado (total da quantidade). Catálogo: frete fixo do fornecedor.
-      const freteFornecedor = draft.source === "avulso" ? draft.transport ?? 0 : FRETE_FORNECEDOR_PRODUTO;
+      const fixedPrice = variant?.price;
+      // Fora do catálogo: só o transporte digitado (total da quantidade). Loja: estoque próprio, sem frete. Catálogo: frete fixo do fornecedor.
+      const freteFornecedor = draft.source === "avulso" ? draft.transport ?? 0 : fixedPrice !== undefined ? 0 : FRETE_FORNECEDOR_PRODUTO;
+      const gravacoesDraft = draft.gravacoes.map(({ tecnica, local, custoOverride }) => ({ tecnica: resolveTecnica(tecnica, product), local, custoOverride }));
+      const base = { categoria: product?.category ?? "", quantidade: draft.quantity, gravacoes: gravacoesDraft };
 
-      const calc = calcularItemOrcamento({
-        custoProduto: productCost,
-        categoria: product?.category ?? "",
-        quantidade: draft.quantity,
-        freteFornecedor,
-        gravacoes: draft.gravacoes.map(({ tecnica, local, custoOverride }) => ({ tecnica: resolveTecnica(tecnica, product), local, custoOverride })),
-      });
+      const calc = calcularItemOrcamento({ ...base, custoProduto: productCost, freteFornecedor });
+      // Loja: preço fixo da peça + gravação pela regra de sempre (custo da gravação × 2, arredondado para cima).
+      const rulePrice = fixedPrice === undefined ? calc.precoUnitario : cents(fixedPrice + calcularItemOrcamento({ ...base, custoProduto: 0, freteFornecedor: 0 }).precoUnitario);
       const gravacoes = calc.gravacoes.map((gravacao, index) => ({
         tecnica: draft.gravacoes[index].tecnica,
         local: gravacao.local,
@@ -195,7 +197,7 @@ export function buildQuoteItems(
         ...(gravacao.manual ? { manual: true as const } : {}),
       }));
       // Preço digitado vale no lugar do calculado (margem segue sobre o custo real).
-      const unitPrice = draft.priceOverride === undefined ? calc.precoUnitario : cents(draft.priceOverride);
+      const unitPrice = draft.priceOverride === undefined ? rulePrice : cents(draft.priceOverride);
       const itemTotal = cents(unitPrice * draft.quantity);
       const manual = {
         ...(draft.costOverride !== undefined ? { custoProduto: true as const } : {}),
@@ -219,12 +221,12 @@ export function buildQuoteItems(
         id: draft.id,
         // Nome formatado ("Caneca de Porcelana"); foto mantém o nome exato, que é como ela é reconhecida.
         productName: product ? formatProductName(product.name) : itemName(draft as Extract<DraftItem, { source: "avulso" }>),
-        slug: product ? `${GIFT_PREFIX}${product.publicId}` : `avulso:${randomUUID().slice(0, 8)}`,
+        slug: product ? (product.supplier === "loja" ? storeSlug(product.publicId) : `${GIFT_PREFIX}${product.publicId}`) : `avulso:${randomUUID().slice(0, 8)}`,
         quantity: draft.quantity,
         selections: variant ? { "Variação": variant.label } : {},
         artworkName: null,
         unitPrice,
-        codes: product && variant ? { fare: product.fareCode, supplier: product.supplier, supplierCode: product.supplierCode, sku: variant.sku } : null,
+        codes: product && variant && product.supplier !== "loja" ? { fare: product.fareCode, supplier: product.supplier, supplierCode: product.supplierCode, sku: variant.sku } : null,
         gravacoes: gravacoes.map(({ descricao, local }) => ({ descricao, local })),
         costing,
         ...(draft.source === "avulso" && draft.mockup ? { mockup: draft.mockup } : {}),
@@ -238,8 +240,8 @@ export function buildQuoteItems(
         productCost,
         gravacoes: gravacoes.map(({ descricao, local, detalhe, custoUnitario, custoTotal, manual: hand }) => ({ descricao, local, detalhe, custoUnitario, custoTotal, ...(hand ? { manual: hand } : {}) })),
         manual: { cost: draft.costOverride !== undefined, price: draft.priceOverride !== undefined },
-        suggestedPrice: calc.precoUnitario,
-        ...(variant && variant.stock < draft.quantity ? { stockWarning: `Estoque da cor: ${variant.stock.toLocaleString("pt-BR")} un.` } : {}),
+        suggestedPrice: rulePrice,
+        ...(variant && variant.stock < draft.quantity ? { stockWarning: `Estoque ${fixedPrice === undefined ? "da cor" : "na loja"}: ${variant.stock.toLocaleString("pt-BR")} un.` } : {}),
       });
     } catch (error) {
       preview.push({ id: draft.id, ok: false, error: error instanceof Error ? error.message : "Item inválido." });
@@ -280,11 +282,11 @@ export function draftFromItem(item: QuoteCartItem): DraftItem {
     ...(costing?.manual?.precoVenda && item.unitPrice !== null ? { priceOverride: item.unitPrice } : {}),
   };
 
-  if (item.slug.startsWith(GIFT_PREFIX)) {
+  if (item.slug.startsWith(GIFT_PREFIX) || isStoreSlug(item.slug)) {
     return {
       id: item.id,
       source: "catalogo",
-      publicId: item.slug.slice(GIFT_PREFIX.length),
+      publicId: isStoreSlug(item.slug) ? storePublicIdOfSlug(item.slug) : item.slug.slice(GIFT_PREFIX.length),
       variant: item.selections?.["Variação"] ?? "",
       quantity: item.quantity,
       gravacoes,

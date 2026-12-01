@@ -20,9 +20,12 @@ type Match = { cost: number; stock: number; colors: number };
 type PickerProduct = Product & { match: Match };
 type Page = { products: PickerProduct[]; total: number; page: number; pages: number; colorCounts: Record<string, number> };
 
-/** Brindes (catálogo dos fornecedores), Fotos (tabela da revelação) e Gráfica (impressos por m²): cada um com os seus filtros. */
-export type PickerTab = "brindes" | "fotos" | "grafica";
-const TABS: [PickerTab, string][] = [["brindes", "Brindes"], ["fotos", "Fotos"], ["grafica", "Gráfica"]];
+/**
+ * Brindes (catálogo dos fornecedores), Loja (prateleira da Fare: preço de venda e estoque próprios),
+ * Fotos (tabela da revelação) e Gráfica (impressos por m²): cada um com os seus filtros.
+ */
+export type PickerTab = "brindes" | "loja" | "fotos" | "grafica";
+const TABS: [PickerTab, string][] = [["brindes", "Brindes"], ["loja", "Loja"], ["fotos", "Fotos"], ["grafica", "Gráfica"]];
 
 export type PickerState = {
   tab: PickerTab;
@@ -47,12 +50,15 @@ function pagesAround(page: number, pages: number) {
   return Array.from({ length: Math.min(5, pages) }, (_, index) => start + index);
 }
 
+/** Valor que os filtros comparam: custo (Brindes) ou preço de venda (Loja). */
+const filterValue = (variant: Product["variants"][number]) => variant.price ?? variant.cost;
+
 /** Cor sugerida ao abrir a configuração: a de mais estoque entre as que atendem a TODOS os filtros (cor, custo e estoque). */
 export function suggestedVariant(product: Product, state: PickerState) {
   const minStock = Number(state.minStock) || 0;
   const maxCost = state.maxCost >= COST_MAX ? Infinity : state.maxCost;
   const candidates = product.variants.filter((variant) => variant.stock >= minStock
-    && variant.cost >= state.minCost && variant.cost <= maxCost
+    && filterValue(variant) >= state.minCost && filterValue(variant) <= maxCost
     && (!state.colorGroup || colorGroupOf(variant.label) === state.colorGroup));
   return candidates.sort((a, b) => b.stock - a.stock)[0]?.label;
 }
@@ -91,23 +97,26 @@ function trapTab(event: ReactKeyboardEvent<HTMLElement>) {
 function ProductDetails({ product, onClose, onUse }: { product: Product; onClose: () => void; onUse: (variant: string) => void }) {
   const [variant, setVariant] = useState(() => [...product.variants].sort((a, b) => b.stock - a.stock)[0]?.label ?? "");
   const current = product.variants.find((entry) => entry.label === variant);
-  const costs = product.variants.map((entry) => entry.cost);
+  const store = product.supplier === "loja";
+  const costs = product.variants.map(filterValue);
   const min = Math.min(...costs);
   const max = Math.max(...costs);
   const stock = product.variants.reduce((sum, entry) => sum + entry.stock, 0);
   const photo = current?.imageUrl || product.imageUrl;
   const closeRef = useRef<HTMLButtonElement>(null);
-  const [specs, setSpecs] = useState<Array<{ label: string; value: string }> | null>(null);
+  // Loja não tem medidas de fornecedor.
+  const [specs, setSpecs] = useState<Array<{ label: string; value: string }> | null>(store ? [] : null);
 
   // Medidas: buscadas ao abrir (a XBZ não manda no catálogo; o servidor lê e guarda).
   useEffect(() => {
+    if (store) return;
     let alive = true;
     fetch(`/api/backoffice/orcamento-editor/medidas?id=${encodeURIComponent(product.publicId)}`)
       .then((response) => (response.ok ? response.json() : { specs: [] }))
       .then((data: { specs?: Array<{ label: string; value: string }> }) => alive && setSpecs(data.specs ?? []))
       .catch(() => alive && setSpecs([]));
     return () => { alive = false; };
-  }, [product.publicId]);
+  }, [product.publicId, store]);
 
   // Foco entra na janela ao abrir e volta para onde estava ao fechar.
   useEffect(() => {
@@ -135,11 +144,11 @@ function ProductDetails({ product, onClose, onUse }: { product: Product; onClose
           <div className="qe-pk-det-info">
             <h3>{product.name}</h3>
             <dl className="qe-pk-det-codes">
-              <div><dt>Código Fare</dt><dd>{product.fareCode || "—"}</dd></div>
-              <div><dt>Fornecedor</dt><dd>{product.supplierCode}</dd></div>
-              <div><dt>Categoria</dt><dd>{product.category}</dd></div>
-              <div><dt>Custo</dt><dd>{min === max ? brl(min) : `${brl(min)} a ${brl(max)}`}</dd></div>
-              <div><dt>Estoque total</dt><dd>{units(stock)} un.</dd></div>
+              {store ? null : <div><dt>Código Fare</dt><dd>{product.fareCode || "—"}</dd></div>}
+              <div><dt>{store ? "Origem" : "Fornecedor"}</dt><dd>{store ? "Loja (pronta-entrega)" : product.supplierCode}</dd></div>
+              <div><dt>Categoria</dt><dd>{product.category || "—"}</dd></div>
+              <div><dt>{store ? "Preço de venda" : "Custo"}</dt><dd>{min === max ? brl(min) : `${brl(min)} a ${brl(max)}`}</dd></div>
+              <div><dt>{store ? "Estoque na loja" : "Estoque total"}</dt><dd>{units(stock)} un.</dd></div>
             </dl>
             <p className="qe-pk-det-label">Cores e estoque · {product.variants.length} {product.variants.length === 1 ? "cor" : "cores"}</p>
             <ul className="qe-pk-det-colors">
@@ -149,7 +158,7 @@ function ProductDetails({ product, onClose, onUse }: { product: Product; onClose
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     {entry.imageUrl ? <img alt="" loading="lazy" src={entry.imageUrl} /> : <i />}
                     <span>{entry.label}</span>
-                    <small>{units(entry.stock)} un. · {brl(entry.cost)}</small>
+                    <small>{units(entry.stock)} un. · {brl(filterValue(entry))}</small>
                   </button>
                 </li>
               ))}
@@ -229,11 +238,16 @@ export function ProductPickerModal({ initial, onClose, onPick, onPickPhoto, onPi
     };
   }, [onClose]);
 
-  const { supplier, colorGroup, category, sort, page, tab } = state;
+  const { colorGroup, category, sort, page, tab } = state;
+  /** Brindes e Loja usam a mesma grade; na Loja não tem fornecedor e o valor é o preço de venda. */
+  const store = tab === "loja";
+  const catalogTab = tab === "brindes" || store;
+  const supplier = store ? "" : state.supplier;
   useEffect(() => {
-    if (tab !== "brindes") return;
+    if (!catalogTab) return;
     const [minCost, maxCost] = costs.split("-").map(Number);
     const params = new URLSearchParams({ pagina: String(page), ordem: sort });
+    if (store) params.set("aba", "loja");
     if (query) params.set("q", query);
     if (supplier) params.set("fornecedor", supplier);
     if (colorGroup) params.set("cor", colorGroup);
@@ -242,7 +256,7 @@ export function ProductPickerModal({ initial, onClose, onPick, onPickPhoto, onPi
     if (maxCost < COST_MAX) params.set("custoMax", String(maxCost));
     if (Number(stock) > 0) params.set("estoqueMin", stock);
     // Igual ao requestKey abaixo, senão o aviso "atualizando…" nunca some.
-    const key = `${query}|${supplier}|${colorGroup}|${category}|${sort}|${page}|${costs}|${stock}`;
+    const key = `${tab}|${query}|${supplier}|${colorGroup}|${category}|${sort}|${page}|${costs}|${stock}`;
     let active = true;
     fetch(`/api/backoffice/orcamento-editor/produtos?${params}`, { cache: "no-store" })
       .then(async (response) => {
@@ -260,7 +274,7 @@ export function ProductPickerModal({ initial, onClose, onPick, onPickPhoto, onPi
     return () => {
       active = false;
     };
-  }, [query, supplier, colorGroup, category, sort, page, costs, stock, tab]);
+  }, [query, supplier, colorGroup, category, sort, page, costs, stock, tab, store, catalogTab]);
 
   function commitCost(which: "min" | "max", text: string) {
     const value = parseCostInput(text);
@@ -288,10 +302,10 @@ export function ProductPickerModal({ initial, onClose, onPick, onPickPhoto, onPi
     : [...list, { product, variant }]));
   /** Duplo clique / Enter: inclui o card (se ainda não estava) e confirma todos. */
   const confirmWith = (product: Product) => onPick(isChosen(product) ? chosen : [...chosen, { product, variant: suggestedVariant(product, state) }]);
-  const requestKey = `${query}|${supplier}|${colorGroup}|${category}|${sort}|${page}|${costs}|${stock}`;
+  const requestKey = `${tab}|${query}|${supplier}|${colorGroup}|${category}|${sort}|${page}|${costs}|${stock}`;
   const loading = loadedKey !== requestKey;
-  const activeFilters = [state.supplier, state.colorGroup, state.category, state.minCost > 0 || state.maxCost < COST_MAX, state.minStock].filter(Boolean).length;
-  const filtered = Boolean(state.supplier || state.colorGroup || state.category || state.minCost > 0 || state.maxCost < COST_MAX || state.minStock || state.query.trim());
+  const activeFilters = [supplier, state.colorGroup, state.category, state.minCost > 0 || state.maxCost < COST_MAX, state.minStock].filter(Boolean).length;
+  const filtered = Boolean(supplier || state.colorGroup || state.category || state.minCost > 0 || state.maxCost < COST_MAX || state.minStock || state.query.trim());
   const pages = data?.pages ?? 1;
   const current = data?.page ?? 1;
   const goto = (target: number) => setState((value) => ({ ...value, page: Math.min(Math.max(target, 1), pages) }));
@@ -307,18 +321,18 @@ export function ProductPickerModal({ initial, onClose, onPick, onPickPhoto, onPi
         </header>
         <div aria-label="Tipo de produto" className="qe-pk-tabs" role="tablist">
           {TABS.map(([value, label]) => (
-            <button aria-selected={tab === value} className={tab === value ? "on" : undefined} key={value} onClick={() => setState((current) => ({ ...current, tab: value }))} role="tab" type="button">{label}</button>
+            <button aria-selected={tab === value} className={tab === value ? "on" : undefined} key={value} onClick={() => setState((current) => ({ ...current, tab: value, page: 1 }))} role="tab" type="button">{label}</button>
           ))}
         </div>
 
         {tab === "fotos" ? <PhotoPanel onPick={onPickPhoto} /> : null}
         {tab === "grafica" ? <GraficaPanel onPick={onPickGrafica} /> : null}
-        {tab === "brindes" ? (
+        {catalogTab ? (
         <div className="qe-pk-body">
           <aside className={`qe-pk-side${filtersOpen ? " open" : ""}`}>
             <div className="qe-search">
               <Search aria-hidden="true" size={16} />
-              <input aria-label="Buscar produto" onChange={(event) => set({ query: event.target.value })} placeholder="Buscar produto..." ref={searchRef} value={state.query} />
+              <input aria-label="Buscar produto" onChange={(event) => set({ query: event.target.value })} placeholder={store ? "Buscar na loja..." : "Buscar produto..."} ref={searchRef} value={state.query} />
             </div>
 
             <div className="qe-pk-filters-head">
@@ -329,17 +343,19 @@ export function ProductPickerModal({ initial, onClose, onPick, onPickPhoto, onPi
                 <ChevronDown aria-hidden="true" className="qe-pk-chev" size={15} />
               </button>
               {filtered ? (
-                <button className="qe-btn-text" onClick={() => { setState({ ...EMPTY_PICKER, tab: "brindes" }); setCostText({ min: "0", max: costLabel(COST_MAX) }); }} type="button">Limpar</button>
+                <button className="qe-btn-text" onClick={() => { setState({ ...EMPTY_PICKER, tab }); setCostText({ min: "0", max: costLabel(COST_MAX) }); }} type="button">Limpar</button>
               ) : null}
             </div>
 
             <div className="qe-pk-groups" id="qe-pk-filter-groups">
-              <label className="qe-pk-group">
-                <span>Fornecedor</span>
-                <select onChange={(event) => set({ supplier: event.target.value })} value={state.supplier}>
-                  {SUPPLIERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </label>
+              {store ? null : (
+                <label className="qe-pk-group">
+                  <span>Fornecedor</span>
+                  <select onChange={(event) => set({ supplier: event.target.value })} value={state.supplier}>
+                    {SUPPLIERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+              )}
 
               <div className="qe-pk-group">
                 <span id="qe-pk-color-label">Grupo de cores</span>
@@ -370,11 +386,11 @@ export function ProductPickerModal({ initial, onClose, onPick, onPickPhoto, onPi
               </label>
 
               <div className="qe-pk-group">
-                <span>Custo por peça</span>
+                <span>{store ? "Preço por peça" : "Custo por peça"}</span>
                 <div className="qe-pk-range">
                   <div className="qe-pk-track"><div style={{ left: `${left}%`, right: `${right}%` }} /></div>
-                  <input aria-label="Custo mínimo" max={COST_MAX} min={0} onChange={(event) => slide("min", Number(event.target.value))} step={1} type="range" value={state.minCost} />
-                  <input aria-label="Custo máximo" max={COST_MAX} min={0} onChange={(event) => slide("max", Number(event.target.value))} step={1} type="range" value={state.maxCost} />
+                  <input aria-label={store ? "Preço mínimo" : "Custo mínimo"} max={COST_MAX} min={0} onChange={(event) => slide("min", Number(event.target.value))} step={1} type="range" value={state.minCost} />
+                  <input aria-label={store ? "Preço máximo" : "Custo máximo"} max={COST_MAX} min={0} onChange={(event) => slide("max", Number(event.target.value))} step={1} type="range" value={state.maxCost} />
                 </div>
                 <div className="qe-pk-range-fields">
                   <label><span>R$</span><input aria-label="Custo mínimo em reais" inputMode="numeric" onBlur={(event) => commitCost("min", event.target.value)} onChange={(event) => setCostText({ ...costText, min: event.target.value })} onKeyDown={(event) => event.key === "Enter" && commitCost("min", event.currentTarget.value)} value={costText.min} /></label>
@@ -405,6 +421,8 @@ export function ProductPickerModal({ initial, onClose, onPick, onPickPhoto, onPi
           <section className="qe-pk-main">
             <div className="qe-pk-top">
               <span className="qe-pk-count">{data ? `${units(data.total)} ${data.total === 1 ? "produto" : "produtos"}` : "Carregando…"}{loading && data ? " · atualizando…" : ""}</span>
+              {/* Nova aba: o orçamento aberto aqui não se perde. */}
+              {store ? <a className="qe-btn-text" href="/equipe/loja" rel="noopener" target="_blank">Cadastrar produtos da loja</a> : null}
               <label className="qe-pk-sort">
                 <span>Ordenar</span>
                 <select aria-label="Ordenar" onChange={(event) => set({ sort: event.target.value })} value={state.sort}>
@@ -415,7 +433,7 @@ export function ProductPickerModal({ initial, onClose, onPick, onPickPhoto, onPi
 
             <div aria-label="Produtos" aria-multiselectable="true" className={`qe-pk-grid${loading ? " is-loading" : ""}`} ref={gridRef} role="listbox">
               {error ? <p className="qe-error">{error}</p> : null}
-              {!error && data && !data.products.length ? <p className="qe-pk-empty">Nenhum produto com esses filtros.</p> : null}
+              {!error && data && !loading && !data.products.length ? <p className="qe-pk-empty">{store && !filtered ? "Nenhum produto da loja cadastrado ainda." : "Nenhum produto com esses filtros."}</p> : null}
               {!data && !error ? <p className="qe-pk-empty">Carregando catálogo… (a 1ª busca pode levar alguns segundos)</p> : null}
               {data?.products.map((product) => {
                 const isSelected = isChosen(product);
@@ -444,11 +462,11 @@ export function ProductPickerModal({ initial, onClose, onPick, onPickPhoto, onPi
                       </button>
                     </div>
                     <b className="qe-pk-name" title={product.name}>{product.name}</b>
-                    <small className="qe-pk-code">{product.fareCode} · {supplierCode(product)}</small>
-                    <small className="qe-pk-sup">{SUPPLIER_NAMES[product.supplier] ?? product.supplier}</small>
-                    <span className="qe-pk-cost">{brl(product.match.cost)}</span>
+                    <small className="qe-pk-code">{store ? product.category || "Sem categoria" : `${product.fareCode} · ${supplierCode(product)}`}</small>
+                    <small className="qe-pk-sup">{store ? "Pronta-entrega" : SUPPLIER_NAMES[product.supplier] ?? product.supplier}</small>
+                    <span className="qe-pk-cost" title={store ? "Preço de venda" : "Custo"}>{brl(product.match.cost)}</span>
                     <small className="qe-pk-stockline">
-                      {units(product.match.stock)} em estoque
+                      {units(product.match.stock)} {store ? "na loja" : "em estoque"}
                       <button aria-label={`Cores e estoque de ${product.name}`} className="qe-pk-info" onClick={(event) => { event.stopPropagation(); setDetails(product); }} title={`${product.variants.length} ${product.variants.length === 1 ? "cor" : "cores"}`} type="button"><Info size={13} /></button>
                     </small>
                   </div>
@@ -459,7 +477,7 @@ export function ProductPickerModal({ initial, onClose, onPick, onPickPhoto, onPi
         </div>
         ) : null}
 
-        {tab !== "brindes" ? (
+        {!catalogTab ? (
           <footer className="qe-modal-foot qe-pk-foot">
             <span className="qe-pk-pageinfo">{tab === "fotos" ? "Escolha o tipo; tamanho, papel e cópias vêm na próxima tela." : "Escolha o produto; largura e altura (cm) vêm na próxima tela."}</span>
             <button className="qe-btn qe-btn-secondary" onClick={onClose} type="button">Voltar</button>

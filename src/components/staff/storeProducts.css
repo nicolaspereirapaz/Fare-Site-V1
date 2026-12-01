@@ -1,0 +1,33 @@
+/* Cadastro da Loja (/equipe/loja). Usa a base do editor de orçamento (.qe-page, .qe-card, .qe-btn). */
+.sp-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.sp-search { flex: 1 1 220px; }
+.sp-copy { display: flex; gap: 8px; flex: 2 1 360px; }
+.sp-copy input { flex: 1; }
+.sp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sp-item { width: 100%; display: grid; grid-template-columns: auto 1fr auto auto; gap: 14px; align-items: center; padding: 8px 10px; border: 1px solid var(--qe-line-soft, #e7e9ef); border-radius: 10px; background: #fff; text-align: left; font: inherit; color: var(--qe-ink); cursor: pointer; }
+.sp-item:hover, .sp-item:focus-visible { border-color: var(--qe-lilac); }
+.sp-name { display: grid; gap: 2px; min-width: 0; }
+.sp-name small { color: var(--qe-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sp-zero { color: #b42318; }
+.sp-form-top { display: grid; grid-template-columns: auto 1fr; gap: 20px; align-items: start; }
+.sp-photo { display: grid; gap: 8px; justify-items: center; }
+.sp-upload { position: relative; gap: 6px; }
+.sp-file { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.sp-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sp-span-2 { grid-column: span 2; }
+.sp-sub { margin: 22px 0 10px; font: 600 14px var(--font-outfit), sans-serif; color: var(--qe-ink); }
+.sp-variants { display: grid; gap: 6px; }
+.sp-vrow { display: grid; grid-template-columns: 2fr 1fr 1fr 0.8fr auto; gap: 8px; align-items: center; }
+.sp-vhead span { font-size: 12.5px; font-weight: 600; color: var(--qe-muted); }
+.sp-addcolor { margin-top: 8px; display: inline-flex; gap: 4px; align-items: center; }
+.sp-actions { display: flex; gap: 10px; margin-top: 20px; align-items: center; }
+.sp-grow { flex: 1; }
+.sp-delete { color: #b42318; }
+@media (max-width: 720px) {
+  .sp-form-top, .sp-fields { grid-template-columns: 1fr; }
+  .sp-span-2 { grid-column: auto; }
+  .sp-vrow { grid-template-columns: 1fr 1fr; }
+  .sp-vhead { display: none; }
+  .sp-item { grid-template-columns: auto 1fr; }
+}

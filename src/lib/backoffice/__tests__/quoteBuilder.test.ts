@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { calcularItemOrcamento } from "@/lib/backoffice/customization";
 import { buildQuoteItems, draftFromItem, keepSavedPrices, parseDraftItems, type BuilderProduct } from "@/lib/backoffice/quoteBuilder";
 
 const CANETA: BuilderProduct = {
@@ -15,7 +16,12 @@ const SPOT: BuilderProduct = {
   variants: [{ label: "Azul", cost: 0.82, stock: 900, sku: "11110-105", imageUrl: "" }],
   spotOptions: [{ id: "11110.TAMP", tecnica: "Tampografia", local: "Clipe", componente: "", area: "40 × 5 mm", cores: 1, padrao: true, faixas: [{ minimo: 1, preco: 9 }, { minimo: 100, preco: 3.04 }] }],
 };
-const lookup = (publicId: string) => ({ cf93: CANETA, sp11: SPOT } as Record<string, BuilderProduct>)[publicId] ?? null;
+const LOJA: BuilderProduct = {
+  publicId: "loja-7", name: "Garrafa Térmica 500ml", category: "Garrafas e Squeezes", imageUrl: "", fareCode: "", supplier: "loja", supplierCode: "",
+  variants: [{ label: "Preto", cost: 18.5, price: 39.9, stock: 12, sku: "", imageUrl: "" }],
+  spotOptions: [],
+};
+const lookup = (publicId: string) => ({ cf93: CANETA, sp11: SPOT, "loja-7": LOJA } as Record<string, BuilderProduct>)[publicId] ?? null;
 const actor = { name: "Bia" };
 const NOW = "2026-10-13T12:00:00.000Z";
 
@@ -34,6 +40,23 @@ describe("itens do orçamento montados no servidor", () => {
     expect(items[0].costing).toMatchObject({ custoProduto: 0.72, personalizacao: "Laser (Corpo) + Laser (Clipe)", personalizacaoUnitaria: 2, por: "Bia", em: NOW });
     expect(items[0].costing?.gravacoes).toHaveLength(2);
     expect(totals).toEqual({ total: 1734, cost: 916, margin: 818, pending: 0 });
+  });
+
+  it("produto da Loja: preço fixo da peça, sem frete do fornecedor; reabre como Loja", () => {
+    const { items, preview, totals } = buildQuoteItems([{ id: "l", source: "catalogo", publicId: "loja-7", variant: "Preto", quantity: 10, gravacoes: [] }], lookup, actor, NOW);
+    expect(preview[0]).toMatchObject({ ok: true, unitPrice: 39.9, total: 399, productCost: 18.5, suggestedPrice: 39.9 });
+    expect(preview[0]).not.toHaveProperty("stockWarning");
+    expect(items[0]).toMatchObject({ slug: "loja/7", codes: null, selections: { "Variação": "Preto" }, unitPrice: 39.9 });
+    expect(items[0].costing).toMatchObject({ custoProduto: 18.5, freteFornecedor: 0 });
+    expect(totals).toEqual({ total: 399, cost: 185, margin: 214, pending: 0 });
+    expect(draftFromItem(items[0])).toEqual({ id: "l", source: "catalogo", publicId: "loja-7", variant: "Preto", quantity: 10, gravacoes: [] });
+  });
+
+  it("produto da Loja com gravação: preço fixo + gravação pela regra (custo × 2); avisa estoque da loja", () => {
+    const { preview } = buildQuoteItems([{ id: "l", source: "catalogo", publicId: "loja-7", variant: "Preto", quantity: 300, gravacoes: [{ tecnica: { tipo: "laser" }, local: "Corpo" }] }], lookup, actor, NOW);
+    const laser = calcularItemOrcamento({ custoProduto: 0, categoria: LOJA.category, quantidade: 300, freteFornecedor: 0, gravacoes: [{ tecnica: { tipo: "laser" }, local: "Corpo" }] });
+    expect(laser.precoUnitario).toBe(laser.gravacoesPorPeca * 2);
+    expect(preview[0]).toMatchObject({ ok: true, unitPrice: Math.round((39.9 + laser.precoUnitario) * 100) / 100, stockWarning: "Estoque na loja: 12 un." });
   });
 
   it("sem gravação o preço é igual ao do site", () => {

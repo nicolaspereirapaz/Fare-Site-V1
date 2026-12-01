@@ -2,7 +2,8 @@ import { database } from "@/lib/auth";
 import type { BuilderProduct } from "@/lib/backoffice/quoteBuilder";
 import { createQuoteBuilderHandlers, type QuoteBuilderDeps } from "@/lib/backoffice/quoteBuilderHandlers";
 import { createDirectOrderHandler } from "@/lib/backoffice/directOrderHandlers";
-import { browseStaffCatalog, type StaffFilters } from "@/lib/backoffice/productSearch";
+import { browseStaffCatalog, parseStaffFilters, type StaffFilters } from "@/lib/backoffice/productSearch";
+import { formatProductName } from "@/lib/text/names";
 import { isProfileComplete } from "@/lib/account/profile";
 import { getCustomerProfile } from "@/lib/account/profileRepository";
 import { queryCatalog } from "@/lib/catalogQuery";
@@ -10,6 +11,7 @@ import { familyKey, supplierCodeOf, supplierOf } from "@/lib/productCodes";
 import { publicProductId, toPublicCatalogProduct } from "@/lib/publicCatalog";
 import { readSpotCustomizations, refreshSpotCustomizationsInBackground } from "@/lib/suppliers/spotCustomizations";
 import { readStaffSession } from "@/lib/staff/server";
+import { getStoreProduct, listStoreProducts, storeIdOf, storePublicId, type StoreProduct, type StoreProductInput } from "@/lib/storeProducts";
 import { groupAvailableProducts, type CatalogProduct } from "@/lib/xbz";
 import { getCatalogDatabase } from "@/lib/xbzCatalogRepository";
 import { getLocalCatalog } from "@/lib/xbzCatalogService";
@@ -46,6 +48,40 @@ function toBuilderProduct(product: CatalogProduct, fareCodes: Map<string, string
   };
 }
 
+/** Produto da Loja no formato do editor: preço de venda fixo por cor, estoque da loja, sem fornecedor. */
+function storeBuilderProduct(product: StoreProduct): BuilderProduct {
+  return {
+    publicId: storePublicId(product.id),
+    name: product.name,
+    category: product.category,
+    imageUrl: product.imageUrl,
+    description: product.description,
+    fareCode: "",
+    supplier: "loja",
+    supplierCode: "",
+    variants: product.variants.map((variant) => ({ label: variant.label, cost: variant.cost, price: variant.price, stock: variant.stock, sku: "", imageUrl: variant.imageUrl || product.imageUrl })),
+    spotOptions: [],
+  };
+}
+
+const plain = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Aba Loja: busca pelo nome/categoria; filtros e ordem da equipe valem sobre o PREÇO de venda (no lugar do custo). */
+function browseStore(filters: StaffFilters) {
+  const words = plain(filters.query).split(/\s+/).filter(Boolean);
+  const entries = listStoreProducts(database)
+    .filter((product) => words.every((word) => plain(`${product.name} ${product.category}`).includes(word)))
+    .map((product) => ({
+      ref: product,
+      name: product.name,
+      supplier: "loja" as const,
+      category: product.category,
+      variants: product.variants.map((variant) => ({ label: variant.label, cost: variant.price, stock: variant.stock })),
+    }));
+  const result = browseStaffCatalog(entries, filters);
+  return { ...result, items: result.items.map(({ ref, match }) => ({ product: storeBuilderProduct(ref), match })) };
+}
+
 async function catalog() {
   const { products, fareCodes } = await getLocalCatalog();
   const grouped = groupAvailableProducts(products);
@@ -54,6 +90,11 @@ async function catalog() {
   const codeOf = (product: CatalogProduct) => `${fareCodes.get(familyKey(product.variants[0])) ?? ""} ${supplierCodeOf(product.variants)}`;
   return {
     lookup: (publicId: string) => {
+      const storeId = storeIdOf(publicId);
+      if (storeId !== null) {
+        const stored = getStoreProduct(database, storeId);
+        return stored ? storeBuilderProduct(stored) : null;
+      }
       const product = byId.get(publicId);
       return product ? toBuilderProduct(product, fareCodes) : null;
     },
@@ -75,6 +116,30 @@ async function catalog() {
       const result = browseStaffCatalog(entries, filters);
       return { ...result, items: result.items.map(({ ref, match }) => ({ product: toBuilderProduct(ref, fareCodes), match })) };
     },
+    browseStore,
+  };
+}
+
+/**
+ * Cadastro da Loja a partir do catálogo: código Fare ("X10304") ou do fornecedor ("00518").
+ * Nome, foto, descrição e cores vêm do catálogo; custo = o do fornecedor; preço sugerido = custo × 2
+ * (regra dos Brindes sem o frete do fornecedor); estoque 0 (a equipe conta e ajusta).
+ */
+export async function storeDraftFromCatalog(code: string): Promise<StoreProductInput | null> {
+  const wanted = code.trim().toLowerCase();
+  if (!wanted) return null;
+  const { browse } = await catalog();
+  const found = browse(parseStaffFilters(new URLSearchParams({ q: wanted, porPagina: "60" }))).items
+    .map(({ product }) => product)
+    .find((product) => product.fareCode.toLowerCase() === wanted || product.supplierCode.toLowerCase() === wanted);
+  if (!found) return null;
+  return {
+    name: formatProductName(found.name),
+    category: found.category,
+    imageUrl: found.imageUrl,
+    description: found.description ?? "",
+    catalogId: found.publicId,
+    variants: found.variants.map((variant) => ({ label: variant.label, price: Math.round(variant.cost * 200) / 100, cost: variant.cost, stock: 0, imageUrl: variant.imageUrl })),
   };
 }
 

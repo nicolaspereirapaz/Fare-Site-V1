@@ -12,6 +12,7 @@ import type { ProductCatalogInfo } from "@/lib/backoffice/documentDetails";
 import { getCatalogDatabase } from "@/lib/xbzCatalogRepository";
 import { readSpotCustomizations } from "@/lib/suppliers/spotCustomizations";
 import { mockupUrl } from "@/lib/backoffice/mockupFiles";
+import { getStoreProduct, isStoreSlug, storeIdOf, storePublicIdOfSlug } from "@/lib/storeProducts";
 /** Foto do item nos documentos: o mockup da equipe, quando houver; senão a do catálogo. */
 export async function documentImageOf(item:QuoteCartItem):Promise<string|null>{
  return item.mockup?mockupUrl(item.mockup):catalogImageOf(item);
@@ -23,12 +24,22 @@ export async function catalogImageOf(item:QuoteCartItem):Promise<string|null>{
  if(photo)return PHOTO_PRODUCT_IMAGE[sizeById(photo.sizeId).group];
  const grafica=graficaFromName(item.productName);
  if(grafica)return graficaImage(grafica);
+ if(isStoreSlug(item.slug))return storeImageOf(item);
  if(!item.slug.startsWith("brindes/"))return localProducts.find(product=>product.slug===item.slug)?.image??null;
  const {products}=await getLocalCatalog();
  const product=groupAvailableProducts(products).find(entry=>publicProductId(entry.internalCode)===item.slug.slice("brindes/".length));
  if(!product)return null;
  const variants=toPublicCatalogProduct(product).variants;
  return variants.find(variant=>variant.label===item.selections?.["Variação"])?.imageUrl??product.imageUrl??null;
+}
+
+/** Produto da Loja: foto da cor (ou do produto) no cadastro. O banco só é carregado aqui. */
+async function storeImageOf(item:QuoteCartItem):Promise<string|null>{
+ const id=storeIdOf(storePublicIdOfSlug(item.slug));
+ if(id===null)return null;
+ const {database}=await import("@/lib/auth");
+ const product=getStoreProduct(database,id);
+ return product?.variants.find(variant=>variant.label===item.selections?.["Variação"])?.imageUrl||product?.imageUrl||null;
 }
 
 /** Enriquecimento somente da consulta: não altera o snapshot comercial/personalização. */

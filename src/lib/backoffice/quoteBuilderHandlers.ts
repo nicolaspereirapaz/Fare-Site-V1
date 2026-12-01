@@ -25,7 +25,8 @@ export type QuoteBuilderDeps = {
   getSession: SessionReader<StaffUser>;
   database: () => DatabaseSync;
   /** Catálogo do servidor: produto pelo id público e busca filtrada/paginada para o painel. */
-  catalog: () => Promise<{ lookup: (publicId: string) => BuilderProduct | null; browse: (filters: StaffFilters) => StaffBrowsePage }>;
+  /** browseStore: aba Loja (produtos da prateleira, com preço de venda próprio). */
+  catalog: () => Promise<{ lookup: (publicId: string) => BuilderProduct | null; browse: (filters: StaffFilters) => StaffBrowsePage; browseStore?: (filters: StaffFilters) => StaffBrowsePage }>;
   readBilling?: (userId: string) => QuoteBilling | null;
 };
 
@@ -88,9 +89,9 @@ export function toEditorProduct(product: BuilderProduct) {
     description: product.description ?? "",
     fareCode: product.fareCode,
     /** Código do fornecedor com o nome (só a equipe vê). */
-    supplierCode: `${SUPPLIER_LABELS[product.supplier]} ${product.supplierCode}`,
+    supplierCode: product.supplier === "loja" ? "Loja" : `${SUPPLIER_LABELS[product.supplier]} ${product.supplierCode}`,
     supplier: product.supplier,
-    variants: product.variants.map(({ label, cost, stock, imageUrl }) => ({ label, cost, stock, imageUrl })),
+    variants: product.variants.map(({ label, cost, stock, imageUrl, price }) => ({ label, cost, stock, imageUrl, ...(price === undefined ? {} : { price }) })),
     spotOptions: product.spotOptions.map(({ id, tecnica, local, componente, area, cores, padrao }) => ({ id, tecnica, local, componente, area, cores, padrao })),
   };
 }
@@ -209,13 +210,15 @@ export function createQuoteBuilderHandlers(deps: QuoteBuilderDeps) {
       }
     },
 
-    /** Janela "Escolha o produto": busca + filtros (fornecedor, grupo de cor, categoria, custo, estoque mínimo) e páginas. */
+    /** Janela "Escolha o produto": busca + filtros (fornecedor, grupo de cor, categoria, custo, estoque mínimo) e páginas. ?aba=loja: produtos da Loja. */
     async searchProducts(request: Request) {
       const access = await staff(deps, request);
       if (access.error) return access.error;
-      const filters = parseStaffFilters(new URL(request.url).searchParams);
+      const params = new URL(request.url).searchParams;
+      const filters = parseStaffFilters(params);
       const catalog = await deps.catalog();
-      const result = catalog.browse(filters);
+      const result = params.get("aba") === "loja" ? catalog.browseStore?.(filters) : catalog.browse(filters);
+      if (!result) return json({ error: "NOT_FOUND" }, 404);
       return json({
         products: result.items.map(({ product, match }) => ({ ...toEditorProduct(product), match })),
         total: result.total,
