@@ -26,6 +26,8 @@ export type BuilderProduct = {
   /** "loja": produto da prateleira da Fare (preço de venda fixo por cor, estoque próprio). */
   supplier: SupplierId | "loja";
   supplierCode: string;
+  /** Loja: fornecedor do produto de origem (para os códigos do pedido); ausente = cadastrado do zero. */
+  sourceSupplier?: SupplierId;
   /** price: preço de venda fixo (só produtos da Loja). */
   variants: Array<{ label: string; cost: number; stock: number; sku: string; imageUrl: string; price?: number }>;
   spotOptions: SpotCustomization[];
@@ -226,7 +228,7 @@ export function buildQuoteItems(
         selections: variant ? { "Variação": variant.label } : {},
         artworkName: null,
         unitPrice,
-        codes: product && variant && product.supplier !== "loja" ? { fare: product.fareCode, supplier: product.supplier, supplierCode: product.supplierCode, sku: variant.sku } : null,
+        codes: codesOf(product, variant),
         gravacoes: gravacoes.map(({ descricao, local }) => ({ descricao, local })),
         costing,
         ...(draft.source === "avulso" && draft.mockup ? { mockup: draft.mockup } : {}),
@@ -252,6 +254,14 @@ export function buildQuoteItems(
   const total = cents(valid.reduce((sum, entry) => sum + entry.total, 0));
   const cost = cents(valid.reduce((sum, entry) => sum + entry.cost, 0));
   return { items, preview, totals: { total, cost, margin: cents(total - cost), pending: preview.length - valid.length } };
+}
+
+/** Códigos do item no pedido. Loja: os do produto de origem no catálogo (cadastrado do zero não tem). */
+function codesOf(product: BuilderProduct | null, variant: BuilderProduct["variants"][number] | null): QuoteCartItem["codes"] {
+  if (!product || !variant) return null;
+  const supplier = product.supplier === "loja" ? product.sourceSupplier : product.supplier;
+  if (!supplier || (product.supplier === "loja" && !product.fareCode)) return null;
+  return { fare: product.fareCode, supplier, supplierCode: product.supplierCode, sku: variant.sku };
 }
 
 // Foto e gráfica por m² têm nome padrão (é por ele que o item é reconhecido): ficam como estão.

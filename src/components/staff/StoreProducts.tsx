@@ -11,12 +11,17 @@ import type { StoreProduct, StoreProductInput } from "@/lib/storeProducts";
  * Aparecem na aba "Loja" do "Escolha o produto" do orçamento. Estoque é ajustado à mão aqui.
  */
 
-type VariantForm = { key: number; label: string; price: string; cost: string; stock: string; imageUrl: string };
-type Form = { id: number | null; name: string; category: string; imageUrl: string; description: string; catalogId: string; variants: VariantForm[] };
+type VariantForm = { key: number; label: string; price: string; cost: string; stock: string; imageUrl: string; sku: string };
+/** Códigos (Fare, fornecedor, SKU da cor) vêm do catálogo ao copiar; a tela só mostra e devolve ao salvar. */
+type Form = Pick<StoreProductInput, "fareCode" | "supplier" | "supplierCode"> & { id: number | null; name: string; category: string; imageUrl: string; description: string; catalogId: string; variants: VariantForm[] };
 
 let nextKey = 1;
-const emptyVariant = (): VariantForm => ({ key: nextKey++, label: "Única", price: "", cost: "", stock: "0", imageUrl: "" });
-const EMPTY: Form = { id: null, name: "", category: "", imageUrl: "", description: "", catalogId: "", variants: [] };
+const emptyVariant = (): VariantForm => ({ key: nextKey++, label: "Única", price: "", cost: "", stock: "0", imageUrl: "", sku: "" });
+const EMPTY: Form = { id: null, name: "", category: "", imageUrl: "", description: "", catalogId: "", fareCode: "", supplier: "", supplierCode: "", variants: [] };
+const SUPPLIER_NAMES: Record<string, string> = { xbz: "XBZ", spot: "Spot", asia: "Asia Import" };
+/** "X13045 · XBZ 19104"; vazio = cadastrado do zero. */
+const codesLabel = (product: Pick<StoreProductInput, "fareCode" | "supplier" | "supplierCode">) =>
+  [product.fareCode, product.supplier ? `${SUPPLIER_NAMES[product.supplier]} ${product.supplierCode}` : ""].filter(Boolean).join(" · ");
 
 function toForm(product: StoreProductInput & { id?: number }): Form {
   return {
@@ -26,8 +31,11 @@ function toForm(product: StoreProductInput & { id?: number }): Form {
     imageUrl: product.imageUrl,
     description: product.description,
     catalogId: product.catalogId,
+    fareCode: product.fareCode,
+    supplier: product.supplier,
+    supplierCode: product.supplierCode,
     variants: product.variants.map((variant) => ({
-      key: nextKey++, label: variant.label, price: moneyInput(variant.price), cost: variant.cost ? moneyInput(variant.cost) : "", stock: String(variant.stock), imageUrl: variant.imageUrl,
+      key: nextKey++, label: variant.label, price: moneyInput(variant.price), cost: variant.cost ? moneyInput(variant.cost) : "", stock: String(variant.stock), imageUrl: variant.imageUrl, sku: variant.sku,
     })),
   };
 }
@@ -111,7 +119,7 @@ export function StoreProducts({ initial }: { initial: StoreProduct[] }) {
     setBusy(true);
     setError(null);
     try {
-      const { product } = await post({ action: "salvar", ...form, variants: form.variants.map(({ label, price, cost, stock, imageUrl }) => ({ label, price, cost, stock, imageUrl })) });
+      const { product } = await post({ action: "salvar", ...form, variants: form.variants.map(({ label, price, cost, stock, imageUrl, sku }) => ({ label, price, cost, stock, imageUrl, sku })) });
       if (!product) throw new Error("Não foi possível salvar.");
       setProducts((list) => [...list.filter((entry) => entry.id !== product.id), product].sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" })));
       setForm(null);
@@ -145,6 +153,7 @@ export function StoreProducts({ initial }: { initial: StoreProduct[] }) {
       <section className="qe-card sp-form" aria-labelledby="sp-form-title">
         <h2 id="sp-form-title">{form.id ? "Editar produto da loja" : "Novo produto da loja"}</h2>
         {notice ? <p className="qe-hint">{notice}</p> : null}
+        <p className="qe-hint">{codesLabel(form) ? `Códigos: ${codesLabel(form)} (do catálogo)` : "Sem código: cadastrado do zero."}</p>
         <div className="sp-form-top">
           <div className="sp-photo">
             <span className="qe-thumb">
@@ -183,7 +192,7 @@ export function StoreProducts({ initial }: { initial: StoreProduct[] }) {
           </div>
           {form.variants.map((variant, index) => (
             <div className="sp-vrow" key={variant.key} role="row">
-              <input aria-label={`Cor ${index + 1}`} maxLength={60} onChange={(event) => changeVariant(variant.key, { label: event.target.value })} value={variant.label} />
+              <input aria-label={`Cor ${index + 1}`} maxLength={60} title={variant.sku ? `Código da cor no fornecedor: ${variant.sku}` : undefined} onChange={(event) => changeVariant(variant.key, { label: event.target.value })} value={variant.label} />
               <input aria-label={`Preço de venda da cor ${index + 1}`} inputMode="decimal" onChange={(event) => changeVariant(variant.key, { price: cleanMoney(event.target.value) })} placeholder="0,00" value={variant.price} />
               <input aria-label={`Custo da cor ${index + 1}`} inputMode="decimal" onChange={(event) => changeVariant(variant.key, { cost: cleanMoney(event.target.value) })} placeholder="—" value={variant.cost} />
               <input aria-label={`Estoque da cor ${index + 1}`} inputMode="numeric" onChange={(event) => changeVariant(variant.key, { stock: event.target.value.replace(/\D/g, "").slice(0, 8) })} value={variant.stock} />
@@ -237,7 +246,7 @@ export function StoreProducts({ initial }: { initial: StoreProduct[] }) {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     {product.imageUrl ? <img alt="" loading="lazy" src={product.imageUrl} /> : null}
                   </span>
-                  <span className="sp-name"><b>{product.name}</b><small>{product.category || "Sem categoria"} · {product.variants.map((variant) => variant.label).join(", ")}</small></span>
+                  <span className="sp-name"><b>{product.name}</b><small>{[codesLabel(product), product.category || "Sem categoria", product.variants.map((variant) => variant.label).join(", ")].filter(Boolean).join(" · ")}</small></span>
                   <span className="sp-num">{priceRange(product)}</span>
                   <span className={stock ? "sp-num" : "sp-num sp-zero"}>{units(stock)} un.</span>
                 </button>

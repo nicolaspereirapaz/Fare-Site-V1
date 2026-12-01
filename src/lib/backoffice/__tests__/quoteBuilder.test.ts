@@ -17,11 +17,13 @@ const SPOT: BuilderProduct = {
   spotOptions: [{ id: "11110.TAMP", tecnica: "Tampografia", local: "Clipe", componente: "", area: "40 × 5 mm", cores: 1, padrao: true, faixas: [{ minimo: 1, preco: 9 }, { minimo: 100, preco: 3.04 }] }],
 };
 const LOJA: BuilderProduct = {
-  publicId: "loja-7", name: "Garrafa Térmica 500ml", category: "Garrafas e Squeezes", imageUrl: "", fareCode: "", supplier: "loja", supplierCode: "",
-  variants: [{ label: "Preto", cost: 18.5, price: 39.9, stock: 12, sku: "", imageUrl: "" }],
+  publicId: "loja-7", name: "Garrafa Térmica 500ml", category: "Garrafas e Squeezes", imageUrl: "", fareCode: "X13045", supplier: "loja", sourceSupplier: "xbz", supplierCode: "19104",
+  variants: [{ label: "Preto", cost: 18.5, price: 39.9, stock: 12, sku: "19104-PRE", imageUrl: "" }],
   spotOptions: [],
 };
-const lookup = (publicId: string) => ({ cf93: CANETA, sp11: SPOT, "loja-7": LOJA } as Record<string, BuilderProduct>)[publicId] ?? null;
+/** Cadastrado do zero: sem códigos. */
+const LOJA_ZERO: BuilderProduct = { ...LOJA, publicId: "loja-8", fareCode: "", sourceSupplier: undefined, supplierCode: "" };
+const lookup = (publicId: string) => ({ cf93: CANETA, sp11: SPOT, "loja-7": LOJA, "loja-8": LOJA_ZERO } as Record<string, BuilderProduct>)[publicId] ?? null;
 const actor = { name: "Bia" };
 const NOW = "2026-10-13T12:00:00.000Z";
 
@@ -46,7 +48,10 @@ describe("itens do orçamento montados no servidor", () => {
     const { items, preview, totals } = buildQuoteItems([{ id: "l", source: "catalogo", publicId: "loja-7", variant: "Preto", quantity: 10, gravacoes: [] }], lookup, actor, NOW);
     expect(preview[0]).toMatchObject({ ok: true, unitPrice: 39.9, total: 399, productCost: 18.5, suggestedPrice: 39.9 });
     expect(preview[0]).not.toHaveProperty("stockWarning");
-    expect(items[0]).toMatchObject({ slug: "loja/7", codes: null, selections: { "Variação": "Preto" }, unitPrice: 39.9 });
+    // Mesmo produto, mesmo código: os do catálogo de origem.
+    expect(items[0]).toMatchObject({ slug: "loja/7", codes: { fare: "X13045", supplier: "xbz", supplierCode: "19104", sku: "19104-PRE" }, selections: { "Variação": "Preto" }, unitPrice: 39.9 });
+    const zero = buildQuoteItems([{ id: "z", source: "catalogo", publicId: "loja-8", variant: "Preto", quantity: 1, gravacoes: [] }], lookup, actor, NOW);
+    expect(zero.items[0]).toMatchObject({ slug: "loja/8", codes: null });
     expect(items[0].costing).toMatchObject({ custoProduto: 18.5, freteFornecedor: 0 });
     expect(totals).toEqual({ total: 399, cost: 185, margin: 214, pending: 0 });
     expect(draftFromItem(items[0])).toEqual({ id: "l", source: "catalogo", publicId: "loja-7", variant: "Preto", quantity: 10, gravacoes: [] });

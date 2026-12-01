@@ -89,7 +89,9 @@ export function toEditorProduct(product: BuilderProduct) {
     description: product.description ?? "",
     fareCode: product.fareCode,
     /** Código do fornecedor com o nome (só a equipe vê). */
-    supplierCode: product.supplier === "loja" ? "Loja" : `${SUPPLIER_LABELS[product.supplier]} ${product.supplierCode}`,
+    // Loja: código do fornecedor de origem ("XBZ 19104"); cadastrado do zero = só "Loja".
+    supplierCode: product.supplier !== "loja" ? `${SUPPLIER_LABELS[product.supplier]} ${product.supplierCode}`
+      : product.sourceSupplier ? `${SUPPLIER_LABELS[product.sourceSupplier]} ${product.supplierCode}` : "Loja",
     supplier: product.supplier,
     variants: product.variants.map(({ label, cost, stock, imageUrl, price }) => ({ label, cost, stock, imageUrl, ...(price === undefined ? {} : { price }) })),
     spotOptions: product.spotOptions.map(({ id, tecnica, local, componente, area, cores, padrao }) => ({ id, tecnica, local, componente, area, cores, padrao })),

@@ -144,8 +144,9 @@ function ProductDetails({ product, onClose, onUse }: { product: Product; onClose
           <div className="qe-pk-det-info">
             <h3>{product.name}</h3>
             <dl className="qe-pk-det-codes">
-              {store ? null : <div><dt>Código Fare</dt><dd>{product.fareCode || "—"}</dd></div>}
-              <div><dt>{store ? "Origem" : "Fornecedor"}</dt><dd>{store ? "Loja (pronta-entrega)" : product.supplierCode}</dd></div>
+              <div><dt>Código Fare</dt><dd>{product.fareCode || "—"}</dd></div>
+              <div><dt>Fornecedor</dt><dd>{product.supplierCode}</dd></div>
+              {store ? <div><dt>Origem</dt><dd>Loja (pronta-entrega)</dd></div> : null}
               <div><dt>Categoria</dt><dd>{product.category || "—"}</dd></div>
               <div><dt>{store ? "Preço de venda" : "Custo"}</dt><dd>{min === max ? brl(min) : `${brl(min)} a ${brl(max)}`}</dd></div>
               <div><dt>{store ? "Estoque na loja" : "Estoque total"}</dt><dd>{units(stock)} un.</dd></div>
@@ -462,7 +463,7 @@ export function ProductPickerModal({ initial, onClose, onPick, onPickPhoto, onPi
                       </button>
                     </div>
                     <b className="qe-pk-name" title={product.name}>{product.name}</b>
-                    <small className="qe-pk-code">{store ? product.category || "Sem categoria" : `${product.fareCode} · ${supplierCode(product)}`}</small>
+                    <small className="qe-pk-code">{store && !product.fareCode ? product.category || "Sem categoria" : `${product.fareCode} · ${store ? product.supplierCode : supplierCode(product)}`}</small>
                     <small className="qe-pk-sup">{store ? "Pronta-entrega" : SUPPLIER_NAMES[product.supplier] ?? product.supplier}</small>
                     <span className="qe-pk-cost" title={store ? "Preço de venda" : "Custo"}>{brl(product.match.cost)}</span>
                     <small className="qe-pk-stockline">

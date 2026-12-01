@@ -48,7 +48,7 @@ function toBuilderProduct(product: CatalogProduct, fareCodes: Map<string, string
   };
 }
 
-/** Produto da Loja no formato do editor: preço de venda fixo por cor, estoque da loja, sem fornecedor. */
+/** Produto da Loja no formato do editor: preço de venda fixo por cor, estoque da loja; códigos do produto de origem. */
 function storeBuilderProduct(product: StoreProduct): BuilderProduct {
   return {
     publicId: storePublicId(product.id),
@@ -56,21 +56,22 @@ function storeBuilderProduct(product: StoreProduct): BuilderProduct {
     category: product.category,
     imageUrl: product.imageUrl,
     description: product.description,
-    fareCode: "",
+    fareCode: product.fareCode,
     supplier: "loja",
-    supplierCode: "",
-    variants: product.variants.map((variant) => ({ label: variant.label, cost: variant.cost, price: variant.price, stock: variant.stock, sku: "", imageUrl: variant.imageUrl || product.imageUrl })),
+    ...(product.supplier ? { sourceSupplier: product.supplier } : {}),
+    supplierCode: product.supplierCode,
+    variants: product.variants.map((variant) => ({ label: variant.label, cost: variant.cost, price: variant.price, stock: variant.stock, sku: variant.sku, imageUrl: variant.imageUrl || product.imageUrl })),
     spotOptions: [],
   };
 }
 
 const plain = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** Aba Loja: busca pelo nome/categoria; filtros e ordem da equipe valem sobre o PREÇO de venda (no lugar do custo). */
+/** Aba Loja: busca pelo nome, categoria e códigos (Fare e fornecedor); filtros e ordem da equipe valem sobre o PREÇO de venda (no lugar do custo). */
 function browseStore(filters: StaffFilters) {
   const words = plain(filters.query).split(/\s+/).filter(Boolean);
   const entries = listStoreProducts(database)
-    .filter((product) => words.every((word) => plain(`${product.name} ${product.category}`).includes(word)))
+    .filter((product) => words.every((word) => plain(`${product.name} ${product.category} ${product.fareCode} ${product.supplierCode}`).includes(word)))
     .map((product) => ({
       ref: product,
       name: product.name,
@@ -139,7 +140,10 @@ export async function storeDraftFromCatalog(code: string): Promise<StoreProductI
     imageUrl: found.imageUrl,
     description: found.description ?? "",
     catalogId: found.publicId,
-    variants: found.variants.map((variant) => ({ label: variant.label, price: Math.round(variant.cost * 200) / 100, cost: variant.cost, stock: 0, imageUrl: variant.imageUrl })),
+    fareCode: found.fareCode,
+    supplier: found.supplier === "loja" ? "" : found.supplier,
+    supplierCode: found.supplierCode,
+    variants: found.variants.map((variant) => ({ label: variant.label, price: Math.round(variant.cost * 200) / 100, cost: variant.cost, stock: 0, imageUrl: variant.imageUrl, sku: variant.sku })),
   };
 }
 
