@@ -70,10 +70,11 @@ import { stripWhatsApp,
   type StaffUser,
 } from "@/components/staff/atendimento/shared";
 
-export type ListFilter = "todas" | "nao_lidas" | ConversationStatus;
+export type ListFilter = "todas" | "meus" | "nao_lidas" | ConversationStatus;
 
 const FILTERS: Array<{ id: ListFilter; label: string }> = [
   { id: "todas", label: "Todas" },
+  { id: "meus", label: "Meus" },
   { id: "nao_lidas", label: "Não lidas" },
   { id: "ia", label: "IA" },
   { id: "aguardando_orcamento", label: "Orçamento" },
@@ -81,8 +82,10 @@ const FILTERS: Array<{ id: ListFilter; label: string }> = [
   { id: "finalizada", label: "Finalizadas" },
 ];
 
-export function matchesFilter(conversation: Conversation, filter: ListFilter) {
+/** meId: quem está logado; "Meus" = conversas abertas que estão com essa pessoa. */
+export function matchesFilter(conversation: Conversation, filter: ListFilter, meId?: string) {
   if (filter === "todas") return conversation.status !== "finalizada";
+  if (filter === "meus") return conversation.status !== "finalizada" && conversation.assignedStaffId === meId;
   if (filter === "nao_lidas") return conversation.unread > 0;
   return conversation.status === filter;
 }
@@ -138,13 +141,13 @@ export function ConversationView({
   const hits = query.length >= 3 && found.query === query ? found.hits : [];
   // Como no WhatsApp: a conversa com a última mensagem mais nova fica no topo.
   const visible = conversations
-    .filter((conversation) => matchesFilter(conversation, filter) && matchesQuery(conversation, search))
+    .filter((conversation) => matchesFilter(conversation, filter, me.id) && matchesQuery(conversation, search))
     .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
   const counts = useMemo(() => {
     const result = Object.fromEntries([...FILTERS.map(({ id }) => [id, 0]), ["em_atendimento", 0]]) as Record<ListFilter, number>;
-    for (const conversation of conversations) for (const { id } of FILTERS) if (matchesFilter(conversation, id)) result[id] += 1;
+    for (const conversation of conversations) for (const { id } of FILTERS) if (matchesFilter(conversation, id, me.id)) result[id] += 1;
     return result;
-  }, [conversations]);
+  }, [conversations, me.id]);
   const selected = conversations.find((conversation) => conversation.id === selectedId) ?? null;
 
   // Menu do botão direito na lista (como no WhatsApp Web).

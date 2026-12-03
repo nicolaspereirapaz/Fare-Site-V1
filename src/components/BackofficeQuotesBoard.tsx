@@ -38,7 +38,7 @@ const ORDER_PREFIX = "pedido:";
  * Pedidos feitos direto no site (sem orçamento) também entram em "Aguardando pagamento".
  * Pagamento recebido → vira pedido em "Aguardando arte" (aba Pedidos) e sai daqui.
  */
-export function QuotesBoard({ freshQuoteId, onFreshShown, search = "" }: { canCancel?: boolean; freshQuoteId?: string; onFreshShown?: () => void; search?: string }) {
+export function QuotesBoard({ freshQuoteId, onFreshShown, search = "", creator }: { canCancel?: boolean; freshQuoteId?: string; onFreshShown?: () => void; search?: string; creator?: string }) {
   const [quotes, setQuotes] = useState<BackofficeQuoteSummary[]>([]);
   const [orders, setOrders] = useState<BackofficeOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -138,9 +138,9 @@ export function QuotesBoard({ freshQuoteId, onFreshShown, search = "" }: { canCa
   }
 
   const boardQuotes = quotes.filter((quote): quote is BackofficeQuoteSummary & { status: Column } =>
-    (QUOTE_BOARD_COLUMNS as readonly string[]).includes(quote.status) && matchesSearch(quote, search),
+    (QUOTE_BOARD_COLUMNS as readonly string[]).includes(quote.status) && matchesSearch(quote, search) && (!creator || quote.createdBy === creator),
   );
-  const siteOrders = orders.filter((order) => order.status === "aguardando_pagamento" && matchesSearch(order, search));
+  const siteOrders = orders.filter((order) => order.status === "aguardando_pagamento" && matchesSearch(order, search) && (!creator || order.createdBy === creator));
   const quoteCard = (quote: BackofficeQuoteSummary) => ({
     code: quote.code,
     summary: itemsSummary(quote.items),

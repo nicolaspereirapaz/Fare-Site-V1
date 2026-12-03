@@ -22,6 +22,7 @@ export default async function StaffPanelPage({ searchParams }: { searchParams: P
         canCancel={canCancelOrders(session.user.role)}
         freshQuoteId={typeof params.novo === "string" ? params.novo.slice(0, 64) : undefined}
         initialTab={params.aba === "orcamentos" ? "orcamentos" : "pedidos"}
+        meName={session.user.name}
       />
     </>
   );

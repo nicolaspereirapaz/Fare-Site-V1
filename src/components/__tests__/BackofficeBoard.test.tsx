@@ -172,6 +172,22 @@ describe("painel: aba Pedidos", () => {
     expect(await cardOf('Cliente Teste')).not.toHaveClass('is-new');
   });
 
+  it("Só os meus: mostra só os pedidos criados por quem está logado", async () => {
+    stubOrdersApi([
+      { ...ORDER, createdBy: "Pérola" } as typeof ORDER,
+      { ...ORDER, id: "order-2", code: "PED-ORDER2", customerName: "Cliente do Renan", createdBy: "Renan" } as typeof ORDER,
+    ]);
+    render(<BackofficeBoard canCancel={false} meName="Pérola" />);
+    await screen.findByText("Cliente do Renan");
+
+    await userEvent.click(screen.getByRole("button", { name: "Só os meus" }));
+    expect(screen.getByText("Cliente Teste")).toBeInTheDocument();
+    expect(screen.queryByText("Cliente do Renan")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Só os meus" }));
+    expect(screen.getByText("Cliente do Renan")).toBeInTheDocument();
+  });
+
   it("mostra o erro quando o carregamento falha", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ error: "FORBIDDEN" }, 403)));
     render(<BackofficeBoard canCancel={false} />);

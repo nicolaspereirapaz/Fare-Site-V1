@@ -6312,6 +6312,9 @@ aside.checkout-card .checkout-mode > label.active {
 .kb-new-quote { display: inline-flex; align-items: center; gap: 6px; height: 36px; margin-bottom: 8px; padding: 0 14px 0 12px; border-radius: 8px; background: #F65C2D; color: #fff; font-weight: 600; font-size: 0.88rem; text-decoration: none; white-space: nowrap; box-shadow: 0 1px 2px rgba(212,83,42,.3); transition: background-color .15s ease; }
 .kb-new-quote:hover { background: #d4532a; }
 .kb-new-actions { display: flex; gap: 8px; }
+.kb-mine { display: inline-flex; align-items: center; gap: 6px; height: 36px; margin-bottom: 8px; padding: 0 12px; border: 1px solid #d5d9de; border-radius: 8px; background: #fff; color: #3f4248; font: inherit; font-weight: 600; font-size: 0.88rem; white-space: nowrap; cursor: pointer; }
+.kb-mine:hover { background: #f2f3f5; }
+.kb-mine.is-on { border-color: #2c3561; background: #2c3561; color: #fff; }
 .kb-order-debt { display: block; margin-top: 9px; padding: 7px 8px; color: #a12a2a; background: #fdecec; border-radius: 6px; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
 .kb-order-delivery { display: block; margin-top: 7px; color: #5b6170; font-size: 12px; }
 .kb-payment-balance { color: #a12a2a; font-weight: 600; }
@@ -6326,6 +6329,7 @@ aside.checkout-card .checkout-mode > label.active {
   .kb-tabs { width: 100%; border-bottom: 1px solid var(--line); }
   .kb-new-quote { width: 100%; justify-content: center; margin-bottom: 0; }
   .kb-new-actions { width: 100%; flex-wrap: wrap; }
+  .kb-mine { margin-bottom: 0; }
   .kb-receipt-form { grid-template-columns: 1fr; }
 }
 .kb-origin { font-size: 12px; color: #7a7f91; }

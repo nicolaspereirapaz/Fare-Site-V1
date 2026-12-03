@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import "@/components/staff/quoteEditor.css";
 import "@/components/staff/staffDocument.css";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ClipboardList, FileText, LayoutGrid, Plus, RefreshCw, Search, TriangleAlert } from "lucide-react";
+import { ClipboardList, FileText, LayoutGrid, Plus, RefreshCw, Search, TriangleAlert, UserRound } from "lucide-react";
 import { COLUNAS_QUADRO_PEDIDOS, ORDER_STAFF_LABELS, podeTransicionarStatusPedido, type StatusPedido } from "@/lib/backoffice/orderStatus";
 import type { OrderHistoryEntry } from "@/lib/backoffice/access";
 import type { QuoteBilling } from "@/lib/commerce";
@@ -89,7 +89,8 @@ type BoardColumn = (typeof COLUNAS_QUADRO_PEDIDOS)[number];
 const isBoardColumn = (status: string): status is BoardColumn => (COLUNAS_QUADRO_PEDIDOS as readonly string[]).includes(status);
 
 /** Quadro de pedidos: Aguardando arte | … | Em produção | Finalizado (fica 10 min e some; segue na tela Retirada). */
-function OrdersBoard({ freshOrderId, onFreshShown, search = "" }: { freshOrderId?: string; onFreshShown: () => void; search?: string }) {
+/** creator: com "Só os meus" ligado, mostra só os pedidos criados por esse nome. */
+function OrdersBoard({ freshOrderId, onFreshShown, search = "", creator }: { freshOrderId?: string; onFreshShown: () => void; search?: string; creator?: string }) {
   const router = useRouter();
   const [freshId, setFreshId] = useState(freshOrderId);
   const [orders, setOrders] = useState<BackofficeOrder[]>([]);
@@ -243,7 +244,7 @@ function OrdersBoard({ freshOrderId, onFreshShown, search = "" }: { freshOrderId
           }}
         >
           {COLUNAS_QUADRO_PEDIDOS.map((status) => {
-            const column = orders.filter((order) => order.status === status && visivelNoQuadroDePedidos(order, now) && matchesSearch(order, search));
+            const column = orders.filter((order) => order.status === status && visivelNoQuadroDePedidos(order, now) && matchesSearch(order, search) && (!creator || order.createdBy === creator));
             return (
               <KanbanColumn
                 color={STATUS_COLORS[status].dot}
@@ -269,11 +270,14 @@ function OrdersBoard({ freshOrderId, onFreshShown, search = "" }: { freshOrderId
 type BackofficeTab = "pedidos" | "orcamentos";
 
 /** freshQuoteId: orçamento que acabou de ser criado no editor (?novo=<id>), destacado no quadro. */
-export function BackofficeBoard({ canCancel, initialTab = "pedidos", freshQuoteId }: BackofficeBoardProps & { initialTab?: BackofficeTab; freshQuoteId?: string }) {
+export function BackofficeBoard({ canCancel, initialTab = "pedidos", freshQuoteId, meName }: BackofficeBoardProps & { initialTab?: BackofficeTab; freshQuoteId?: string; meName?: string }) {
   const [tab, setTab] = useState<BackofficeTab>(initialTab);
   /** Destaque do orçamento recém-criado: usado uma vez (trocar de aba e voltar não repete a animação). */
   const [freshId, setFreshId] = useState(freshQuoteId);
   const [search, setSearch] = useState("");
+  // shortcut: compara pelo nome (o pedido só guarda o nome de quem criou); renomear o usuário esconde os antigos.
+  const [mine, setMine] = useState(false);
+  const creator = mine && meName ? meName : undefined;
   const clearFresh = useCallback(() => setFreshId(undefined), []);
   const tabs: Array<{ id: BackofficeTab; label: string; icon: typeof LayoutGrid }> = [
     { id: "pedidos", label: "Pedidos", icon: ClipboardList },
@@ -317,6 +321,11 @@ export function BackofficeBoard({ canCancel, initialTab = "pedidos", freshQuoteI
           <Search aria-hidden="true" size={16} />
           <input aria-label="Pesquisar no quadro" onChange={(event) => setSearch(event.target.value)} placeholder="Nome, número ou produto" type="search" value={search} />
         </label>
+        {meName ? (
+          <button aria-pressed={mine} className={`kb-mine${mine ? " is-on" : ""}`} onClick={() => setMine((on) => !on)} title={mine ? "Mostrando só o que você criou. Clique para ver todos." : "Mostrar só o que você criou"} type="button">
+            <UserRound aria-hidden="true" size={16} /> Só os meus
+          </button>
+        ) : null}
         {tab === "pedidos" ? <Link className="kb-new-quote" href="/equipe/pedidos/novo"><Plus aria-hidden="true" size={16} /> Novo pedido</Link> : null}
         {tab === "orcamentos" ? (
           <Link className="kb-new-quote" href="/equipe/orcamentos/novo">
@@ -326,7 +335,7 @@ export function BackofficeBoard({ canCancel, initialTab = "pedidos", freshQuoteI
         </div>
       </div>
 
-      {tab === "pedidos" ? <OrdersBoard freshOrderId={freshId} onFreshShown={clearFresh} search={search} /> : <QuotesBoard canCancel={canCancel} freshQuoteId={freshId} onFreshShown={clearFresh} search={search} />}
+      {tab === "pedidos" ? <OrdersBoard creator={creator} freshOrderId={freshId} onFreshShown={clearFresh} search={search} /> : <QuotesBoard canCancel={canCancel} creator={creator} freshQuoteId={freshId} onFreshShown={clearFresh} search={search} />}
     </div>
   );
 }
