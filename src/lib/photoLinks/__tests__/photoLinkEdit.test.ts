@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -31,6 +31,7 @@ const item = (id: string, productName: string, quantity: number, unitPrice: numb
 const customer = { name: "Bruna Costa Lima", phone: "(11) 97777-6666" };
 const photoRows = (database: DatabaseSync) => database.prepare("SELECT id, code, folder FROM fare_photo_orders").all() as Array<{ id: string; code: string; folder: string }>;
 const linkRow = (database: DatabaseSync, token: string) => database.prepare("SELECT submitted_at, photo_order_id FROM fare_photo_links WHERE token = ?").get(token) as { submitted_at: string | null; photo_order_id: string | null };
+const journal = () => readFileSync(path.join(root, "Pedidos", ".mudancas.tsv"), "utf8").trim().split("\n");
 const setOrderStatus = (database: DatabaseSync, id: string, status: string) => database.prepare("UPDATE fare_orders SET status = ? WHERE id = ?").run(status, id);
 
 describe("link das fotos: alterar depois de enviar", () => {
@@ -86,6 +87,10 @@ describe("link das fotos: alterar depois de enviar", () => {
     expect(readdirSync(folder).sort()).toEqual(["10x15 Brilho", "15x21 Fosco", "Originais", "Orçamento da equipe.html", `${first.photoOrder.code}.html`].sort());
     expect(readdirSync(path.join(folder, "Originais")).sort()).toEqual(["foto-01 - praia.jpg", "foto-02 - nova.jpg"]);
     expect(readdirSync(path.join(folder, "10x15 Brilho"))).toEqual(["foto-01 (35 copias).jpg"]);
+    // O D:\Digital repete: apaga as fotos anteriores (o 20×30 que saiu não fica junto do novo); arquivo da equipe fica.
+    const rel = path.relative(path.join(root, "Pedidos"), folder).split(path.sep).join("/");
+    expect(journal()).toEqual(expect.arrayContaining([`del\t${rel}/20x30 Brilho/foto-02 (2 copias).jpg`, `del\t${rel}/10x15 Fosco/foto-01 (20 copias).jpg`, `del\t${rel}/Originais/foto-02 - festa.jpg`]));
+    expect(journal().some((line) => line.includes("Orçamento da equipe"))).toBe(false);
 
     // Linhas de foto do orçamento trocadas; brinde fica; total recalculado (10 × 20 + 35 × 2 combinado + 3 × tabela 15×21).
     const saved = findQuoteById(database, quote.id)!;
@@ -110,6 +115,7 @@ describe("link das fotos: alterar depois de enviar", () => {
     const first = await submitPhotoLink(database, token, [{ ...edits, uploadId: await upload(), sizeId: "20x30", paper: "fosco", copies: 3 }]);
     const folder = first.photoOrder.folder;
     const before = readdirSync(folder).sort();
+    const journalBefore = journal();
     const itemsBefore = findOrderById(database, order.id)!.items;
 
     // 1) Já existe na pasta algo com o nome de uma pasta nova (não é do envio anterior): recusa sem apagar nada.
@@ -136,6 +142,7 @@ describe("link das fotos: alterar depois de enviar", () => {
       delivery: "retirada", photos, uploads, summary, replacing: previous, commit: () => { throw new Error("banco ocupado"); },
     })).rejects.toThrow("banco ocupado");
     expect(readdirSync(folder).sort()).toEqual(before);
+    expect(journal()).toEqual(journalBefore); // nada trocou: o D:\Digital não apaga nada
     expect(readdirSync(path.join(folder, "20x30 Fosco"))).toEqual(["foto-01 (3 copias).jpg"]);
     expect(getPhotoOrder(database, first.photoOrder.id)).not.toBeNull();
     expect(linkRow(database, token).photo_order_id).toBe(first.photoOrder.id);

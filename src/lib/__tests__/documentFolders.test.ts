@@ -35,6 +35,8 @@ describe("pasta do orçamento/pedido", () => {
     await syncDocumentFolders(db, deps);
     expect(existsSync(path.join(day, "Ana Silva - ORC-0002"))).toBe(false);
     expect(readdirSync(path.join(day, "Ana Silva - PED-0002")).sort()).toEqual(["Orçamento ORC-0002.html", "Pedido PED-0002.html"]);
+    // O D:\Digital renomeia a mesma pasta (não cria outra ao lado).
+    expect(readFileSync(path.join(root, ".mudancas.tsv"), "utf8")).toBe(`ren\t${dayFolder()}/Ana Silva - ORC-0002\t${dayFolder()}/Ana Silva - PED-0002\n`);
 
     // Nada mudou: rodada seguinte não refaz nada
     expect(await syncDocumentFolders(db, deps)).toBe(0);

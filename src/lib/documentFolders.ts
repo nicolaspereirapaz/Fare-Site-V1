@@ -6,6 +6,7 @@ import type { QuoteCartItem } from "@/lib/commerce";
 import { documentNumberOf, formatDocumentNumber } from "@/lib/documentNumber";
 import { getOrderFinance } from "@/lib/orders/payments";
 import { findOrderById, runOrderMigrations } from "@/lib/orders/repository";
+import { recordOrderChanges } from "@/lib/photoOrders/changes";
 import { dayFolder, ORDERS_DIR } from "@/lib/photoOrders/config";
 import { ensurePhotoOrderTables } from "@/lib/photoOrders/repository";
 import { firstAndLastName, safeFolderName } from "@/lib/photoOrders/finalize";
@@ -54,6 +55,7 @@ async function folderFor(db: DatabaseSync, n: number, customerName: string, orde
   const target = current ? path.join(path.dirname(current), name) : path.join(ordersDir, dayFolder(), name);
   if (current && current !== target && existsSync(current) && !existsSync(target)) {
     await rename(current, target);
+    recordOrderChanges([["ren", current, target]], ordersDir);
     // Fotos guardadas dentro da pasta antiga passam a apontar para a nova.
     db.prepare("UPDATE fare_photo_orders SET folder = ? || substr(folder, ?) WHERE folder = ? OR folder LIKE ?")
       .run(target, current.length + 1, current, `${current}${path.sep}%`);

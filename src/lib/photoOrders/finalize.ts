@@ -16,6 +16,7 @@ import { createOrder } from "@/lib/orders/repository";
 import { renderOrderHtml } from "@/lib/proposals/html";
 import type { OrderDocument } from "@/lib/proposals/orderDocument";
 import { FARE_COMPANY } from "@/lib/proposals/proposal";
+import { filesUnder, recordOrderChanges } from "./changes";
 import { dayFolder, ORDERS_DIR } from "./config";
 import { magnetSheet, renderPrint, renderSheet, renderSlotCard, type PhotoEdits, type SheetLayout } from "./render";
 import { codeExists, customerNumberFor, insertPhotoOrder, type PhotoOrder, type PhotoOrderLine, type StoredPhoto } from "./repository";
@@ -387,6 +388,8 @@ export async function assemblePhotoFolder(database: DatabaseSync, input: {
       throw error;
     }
     if (staged) {
+      // O D:\Digital apaga as fotos anteriores (tamanho trocado não fica junto do novo); as novas descem de novo.
+      if (existsSync(backupDir)) recordOrderChanges(filesUnder(backupDir).map((file) => ["del", path.join(finalDir, path.relative(backupDir, file))] as const));
       for (const dir of [backupDir, orderDir]) {
         await rm(dir, { recursive: true, force: true }).catch((error) => console.error(`[fotos] não apagou ${dir}:`, error instanceof Error ? error.message : error));
       }

@@ -1,6 +1,8 @@
 #!/bin/sh
 # Único comando que a chave do oraculo pode rodar.
 #   list / get          : pedidos (/srv/fare/pedidos) para o D:\Digital
+#   changes N           : mudanças nas pastas dos pedidos (renomeada, arquivo apagado) a partir da linha N+1,
+#                         para o D:\Digital repetir (o site grava em /srv/fare/pedidos/.mudancas.tsv)
 #   print-list / print-get NOME / print-done NOME : fila de impressão (/srv/fare/impressao)
 #   backup-get          : último ponto de restauração dos bancos (/srv/fare/backups/ponto-restauracao), em tar
 #   midias-list / midias-get : mídias das conversas (/srv/fare/data/atendimento-midias) para o backup da loja
@@ -8,8 +10,13 @@
 #                         só isso é apagado da VPS depois de 3 dias (fare-limpar-pedidos)
 set -- $SSH_ORIGINAL_COMMAND
 case "$1" in
-  list) cd /srv/fare/pedidos && find . -type f -printf "%s\t%P\n" ;;
+  # Nada que comece com ponto: .mudancas.tsv e as pastas de troca do reenvio (.reenvio-*, .anterior-*) não descem.
+  list) cd /srv/fare/pedidos && find . -name ".*" ! -name . -prune -o -type f -printf "%s\t%P\n" ;;
   get) cd /srv/fare/pedidos && grep -v -e "^/" -e "\.\./" | tar --format=pax -cf - --no-recursion -T - ;;
+  changes)
+    case "$2" in ""|*[!0-9]*) echo "numero invalido" >&2; exit 1 ;; esac
+    f=/srv/fare/pedidos/.mudancas.tsv
+    if [ -f "$f" ]; then tail -n +$(($2 + 1)) "$f"; fi ;;
   print-list) cd /srv/fare/impressao && ls -1 -- *.png 2>/dev/null || true ;;
   print-get|print-done)
     case "$2" in ""|*/*|.*) echo "nome invalido" >&2; exit 1 ;; esac
