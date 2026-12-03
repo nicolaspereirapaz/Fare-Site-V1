@@ -1,7 +1,9 @@
 // Modo painel da ponte: cada mensagem de cliente vai para o painel do site (não para o Hermes),
 // e o site manda as respostas (IA e vendedores) de volta por POST /fare/painel/enviar.
 // Sem o arquivo fare-painel.json, o modo painel fica desligado e a ponte funciona como antes.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -293,13 +295,24 @@ export class FarePainel {
     return a.length === b.length && timingSafeEqual(a, b);
   }
 
-  /** Guarda a mídia baixada até o site receber (sobrevive a reinício da ponte). */
-  storeMedia(buffer, externalId, info) {
+  /**
+   * Guarda a mídia baixada até o site receber (sobrevive a reinício da ponte).
+   * source: Buffer ou stream do download (arquivo grande vai direto para o disco: a ponte roda com MemoryMax=1G).
+   */
+  async storeMedia(source, externalId, info) {
     if (!this.mediaDir) throw new Error('sem pasta de mídias');
     mkdirSync(this.mediaDir, { recursive: true });
     const ext = path.extname(info.fileName || '') || EXT[info.mime] || '';
     const file = path.join(this.mediaDir, String(externalId).replace(/[^A-Za-z0-9_-]/g, '_') + ext);
-    writeFileSync(file, buffer);
+    if (Buffer.isBuffer(source)) writeFileSync(file, source);
+    else {
+      try {
+        await pipeline(source, createWriteStream(file));
+      } catch (error) {
+        rmSync(file, { force: true });
+        throw error;
+      }
+    }
     // Foto/vídeo/áudio do WhatsApp não têm nome: vira "foto.jpg", "video.mp4"... (no ZIP o número e a data vêm antes).
     const fallback = { imagem: 'foto', video: 'video', audio: 'audio', figurinha: 'figurinha' }[info.kind] || 'arquivo';
     return { path: file, kind: info.kind, mime: info.mime, fileName: info.fileName || fallback + ext };
@@ -358,9 +371,9 @@ export class FarePainel {
     const headers = { 'x-fare-token': this.token };
     if (event.media) {
       const { media, ...rest } = event;
-      let body;
+      let size;
       try {
-        body = readFileSync(media.path);
+        size = statSync(media.path).size;
       } catch {
         // Arquivo sumiu do disco: avisa o vendedor em texto para não perder a mensagem.
         return this.post({ ...rest, text: `${rest.text ? rest.text + ' ' : ''}[${media.kind} perdida na ponte; veja no celular]` });
@@ -369,8 +382,10 @@ export class FarePainel {
       return this.fetch(`${this.siteUrl}/api/atendimento/upload/whatsapp`, {
         method: 'POST',
         headers: { ...headers, 'content-type': 'application/octet-stream', 'x-fare-meta': meta },
-        body,
-        signal: AbortSignal.timeout(120000),
+        // Em stream: arquivo de até 1 GB não passa inteiro pela memória. Prazo: 2 min + 0,1 s por MB.
+        body: Readable.toWeb(createReadStream(media.path)),
+        duplex: 'half',
+        signal: AbortSignal.timeout(120000 + Math.ceil(size / (1024 * 1024)) * 100),
       });
     }
     return this.fetch(`${this.siteUrl}/api/atendimento/whatsapp/entrada`, {

@@ -169,12 +169,15 @@ async function painelEvent(msg, base) {
     return text ? { ...base, text } : null;
   }
   try {
-    const download = downloadMediaMessage(msg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
+    // Baixa direto para o disco (stream): arquivo de centenas de MB não pode ficar inteiro na memória (MemoryMax=1G).
+    let stream = null;
+    const saving = downloadMediaMessage(msg, 'stream', {}, { logger, reuploadRequest: sock.updateMediaMessage })
+      .then((source) => { stream = source; return painel.storeMedia(source, base.externalId, media); });
     // Mídia antiga pode depender do celular reenviar: no histórico, desiste depois de 90 s.
-    const buffer = base.historico
-      ? await Promise.race([download, sleep(90000).then(() => { throw new Error('tempo esgotado'); })])
-      : await download;
-    return { ...base, text: media.caption, media: painel.storeMedia(buffer, base.externalId, media) };
+    const stored = base.historico
+      ? await Promise.race([saving, sleep(90000).then(() => { stream?.destroy(); throw new Error('tempo esgotado'); })])
+      : await saving;
+    return { ...base, text: media.caption, media: stored };
   } catch (error) {
     console.warn('[painel] não consegui baixar a mídia:', error?.message || error);
     return { ...base, text: `${painelText(content)} (não foi possível baixar; veja no celular)` };
