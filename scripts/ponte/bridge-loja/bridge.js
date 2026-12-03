@@ -28,7 +28,9 @@ import express from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node
 import { Boom } from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/%40hapi/boom/lib/index.js';
 import pino from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/pino/pino.js';
 import path from 'path';
-import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, unlinkSync } from 'fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, unlinkSync, createWriteStream, rmSync } from 'fs';
+import { Transform } from 'stream';
+import { pipeline } from 'stream/promises';
 import { fileURLToPath } from 'url';
 import { randomBytes, createHash } from 'crypto';
 import { execFileSync } from 'child_process';
@@ -1313,26 +1315,38 @@ app.post('/fare/painel/enviar-pix', async (req, res) => {
   }
 });
 // Foto/arquivo do painel: corpo bruto; destino e dados nos cabeçalhos (legenda e nome codificados).
-app.post('/fare/painel/enviar-midia', express.raw({ type: () => true, limit: '500mb' }), async (req, res) => {
+// Vai direto para um arquivo temporário (até 1 GB): a ponte roda com MemoryMax=1G e o Baileys lê do disco.
+const PAINEL_MEDIA_MAX = 1024 * 1024 * 1024;
+app.post('/fare/painel/enviar-midia', async (req, res) => {
   if (!painel.enabled) return res.status(404).json({ error: 'Modo painel desligado' });
   if (!painel.authorized(req.get('x-fare-token'))) return res.status(401).json({ error: 'AUTH' });
   const chatId = req.get('x-chat-id') || '';
   if (!painelTarget(chatId)) return res.status(403).json({ error: 'Destino não autorizado' });
-  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Arquivo vazio' });
   if (!sock || connectionState !== 'connected') return res.status(503).json({ error: 'Not connected to WhatsApp' });
   const decode = (value) => { try { return decodeURIComponent(value || ''); } catch { return ''; } };
+  const tmpFile = path.join(tmpdir(), `painel-midia-${randomBytes(8).toString('hex')}`);
+  let size = 0;
   try {
-    const payload = outboundPayload(req.body, { kind: req.get('x-kind') || 'documento', mime: req.get('x-mime') || 'application/octet-stream', fileName: decode(req.get('x-file-name')), caption: decode(req.get('x-caption')) });
+    try {
+      await pipeline(req, new Transform({ transform(chunk, _encoding, done) { size += chunk.length; done(size > PAINEL_MEDIA_MAX ? new Error('TOO_BIG') : null, chunk); } }), createWriteStream(tmpFile));
+    } catch (error) {
+      return res.status(error?.message === 'TOO_BIG' ? 413 : 400).json({ error: error?.message === 'TOO_BIG' ? 'Arquivo acima de 1 GB' : 'Arquivo incompleto' });
+    }
+    if (!size) return res.status(400).json({ error: 'Arquivo vazio' });
+    const payload = outboundPayload({ url: tmpFile }, { kind: req.get('x-kind') || 'documento', mime: req.get('x-mime') || 'application/octet-stream', fileName: decode(req.get('x-file-name')), caption: decode(req.get('x-caption')) });
     let quote = null;
     try { quote = req.get('x-quote') ? JSON.parse(decode(req.get('x-quote'))) : null; } catch { quote = null; }
     const quoted = quotedFor(quote, chatId, messageStore);
-    const sent = await sendWithTimeout(chatId, payload, { [FARE_BYPASS]: true, ...(quoted ? { quoted } : {}) }, 180000);
+    // 3 min + 1 s por MB (1 GB ≈ 20 min); o site espera 1 min a mais.
+    const sent = await sendWithTimeout(chatId, payload, { [FARE_BYPASS]: true, ...(quoted ? { quoted } : {}) }, 180000 + Math.ceil(size / (1024 * 1024)) * 1000);
     trackSentMessageId(sent);
     messageStore.remember(sent);
     painel.markOwn(sent?.key?.id);
     return res.json({ success: true, messageId: sent?.key?.id || null });
   } catch (error) {
     return res.status(502).json({ error: String(error?.message || error).slice(0, 200) });
+  } finally {
+    rmSync(tmpFile, { force: true });
   }
 });
 // Status da loja (story do WhatsApp): texto com fundo colorido ou foto/vídeo. Vai para todos os contatos particulares

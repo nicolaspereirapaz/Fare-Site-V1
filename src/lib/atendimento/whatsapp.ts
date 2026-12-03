@@ -1,5 +1,6 @@
 import { validateInteractive } from './interactive';
-import { readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { Readable } from "node:stream";
 import type { DatabaseSync } from "node:sqlite";
 import { mediaPath, removeMedia } from "@/lib/atendimento/media";
 import {
@@ -405,6 +406,9 @@ function quoteFor(db: DatabaseSync, message: Message) {
  * Manda ao cliente as mensagens da IA/vendedor de uma conversa do WhatsApp.
  * Marca cada uma como enviada ou falhou (o painel mostra e deixa reenviar).
  */
+/** Prazo do envio de foto/arquivo: 3 min + 1 s por MB (1 GB ≈ 20 min, mesmo com upload lento). Igual ao da ponte. */
+export const mediaSendTimeoutMs = (bytes: number) => 180_000 + Math.ceil(bytes / (1024 * 1024)) * 1000;
+
 export async function deliverToWhatsApp(db: DatabaseSync, messages: Message[], config = bridgeConfig(), fetcher: typeof fetch = fetch) {
   for (const message of messages) {
     if (message.author !== "ia" && message.author !== "vendedor") continue;
@@ -449,9 +453,11 @@ export async function deliverToWhatsApp(db: DatabaseSync, messages: Message[], c
               "x-caption": encodeURIComponent(current.deliveredText),
               ...(quote ? { "x-quote": encodeURIComponent(JSON.stringify(quote)) } : {}),
             },
-            body: new Uint8Array(await readFile(mediaPath(stored.file))),
-            signal: AbortSignal.timeout(180_000),
-          })
+            // Em stream (arquivo de até 1 GB não passa pela memória); prazo cresce com o tamanho, um pouco além do da ponte.
+            body: Readable.toWeb(createReadStream(mediaPath(stored.file))) as ReadableStream<Uint8Array>,
+            duplex: "half",
+            signal: AbortSignal.timeout(mediaSendTimeoutMs(current.media!.size) + 60_000),
+          } as RequestInit)
         : await sendJson("enviar", { text: current.deliveredText, ref: message.id, ...(quote ? { quote } : {}) });
       const data = (await response.json().catch(() => ({}))) as { messageId?: string; error?: string };
       if (!response.ok) throw new Error(data.error || `Ponte respondeu ${response.status}`);

@@ -7,6 +7,10 @@ Wants=network-online.target
 User=fare
 WorkingDirectory=/home/fare/hermes-painel/extensions/fare_atendimento
 Environment=NODE_NO_WARNINGS=1
+# Temporarios em disco (o /tmp e tmpfs, conta na RAM): arquivo do painel de ate 1 GB + copia criptografada do Baileys.
+Environment=TMPDIR=/home/fare/hermes-painel/extensions/fare_atendimento/tmp
+ExecStartPre=/bin/rm -rf /home/fare/hermes-painel/extensions/fare_atendimento/tmp
+ExecStartPre=/bin/mkdir -p /home/fare/hermes-painel/extensions/fare_atendimento/tmp
 ExecStart=/usr/bin/node /home/fare/hermes-painel/extensions/fare_atendimento/ponte_loja.mjs
 Restart=always
 RestartSec=5

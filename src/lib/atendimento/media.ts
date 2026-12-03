@@ -17,8 +17,8 @@ import { FFMPEG } from "@/lib/photoOrders/config";
  * Ficam no disco do PC (data/atendimento-midias/<conversa>/<arquivo>), na qualidade em que chegaram.
  */
 export const MEDIA_DIR = process.env.FARE_ATENDIMENTO_MEDIA_DIR || path.join(process.cwd(), "data", "atendimento-midias");
-// shortcut: o site e a ponte seguram o arquivo inteiro na memória ao mandar para o WhatsApp; subir só com mais RAM (ou envio em stream).
-export const MAX_MEDIA_BYTES = 500 * 1024 * 1024;
+// Site e ponte passam o arquivo em stream (a ponte roda com MemoryMax=1G): o limite não depende da RAM.
+export const MAX_MEDIA_BYTES = 1024 * 1024 * 1024;
 const THUMB_SUFFIX = ".mini.jpg";
 
 /** Miniatura no formato da foto (em pé fica em pé, deitada fica deitada), até 480 px no lado maior. */
@@ -91,7 +91,7 @@ function sizeLimit(max: number, alreadyReceived = 0) {
   return new Transform({
     transform(chunk: Buffer, _encoding, done) {
       total += chunk.length;
-      done(total > max ? new Error(`Arquivo acima de ${Math.round(max / 1024 / 1024)} MB.`) : null, chunk);
+      done(total > max ? new Error(`Arquivo acima de ${max >= 1024 ** 3 ? `${max / 1024 ** 3} GB` : `${Math.round(max / 1024 / 1024)} MB`}.`) : null, chunk);
     },
   });
 }

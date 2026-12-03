@@ -24,7 +24,7 @@ import {
   updateConversationProfile,
   whatsAppHistoryAnchors,
 } from "@/lib/atendimento/repository";
-import { addNote, forwardMessages, isStoreQrMessage, queueIfAiOff, receiveCustomerMessage, recordCustomerMessage, runAi, sendStaffMessage, sendStaffMessages, signedText } from "@/lib/atendimento/service";
+import { addNote, forwardMessages, isStoreQrMessage, queueIfAiOff, receiveCustomerMessage, recordCustomerMessage, runAi, sendStaffMedia, sendStaffMessage, sendStaffMessages, signedText } from "@/lib/atendimento/service";
 import { PIX_CARD_TEXT, STORE_PIX } from "@/lib/atendimento/types";
 import { aiEnabled, setAiEnabled } from "@/lib/atendimento/repository";
 import { mkdtempSync, existsSync as fileExists, rmSync as removeDir } from "node:fs";
@@ -32,9 +32,9 @@ import os from "node:os";
 import nodePath from "node:path";
 import { createRealBrain, realAiConfig, summaryFrom, toWhatsAppFormat } from "@/lib/atendimento/hermesBrain";
 import { detectIntent, extractName, simulatedBrain, type Brain } from "@/lib/atendimento/simulatedBrain";
-import { changeMessage, deliverToWhatsApp, importWhatsAppHistory, isReactionEmoji, parseInbound, reactToMessage, receiveWhatsAppMessage, receiveWhatsAppReaction, tokenMatches } from "@/lib/atendimento/whatsapp";
+import { changeMessage, deliverToWhatsApp, mediaSendTimeoutMs, importWhatsAppHistory, isReactionEmoji, parseInbound, reactToMessage, receiveWhatsAppMessage, receiveWhatsAppReaction, tokenMatches } from "@/lib/atendimento/whatsapp";
 import { conversationForPhone, recentChanges, recentReactions } from "@/lib/atendimento/repository";
-import { acceptedMime, crc32, downloadOnlyMime, kindFromMime, mediaPath, mediaRetentionDays, pruneOldMedia, redoThumbs, safeFileName, saveMedia } from "@/lib/atendimento/media";
+import { acceptedMime, crc32, downloadOnlyMime, kindFromMime, mediaPath, mediaRetentionDays, pruneOldMedia, redoThumbs, removeMedia, safeFileName, saveMedia } from "@/lib/atendimento/media";
 import { mediaZipPlan } from "@/lib/atendimento/mediaZip";
 import { formatNumberList, parseNumberList } from "@/lib/atendimento/numberList";
 import { groupMessages } from "@/lib/atendimento/albums";
@@ -388,6 +388,40 @@ describe("WhatsApp pela ponte", () => {
     expect(conversation.waChatId).toBe("999@lid");
     expect(conversation.contactName).toBe("Zé");
     expect(listMessages(db, first.conversationId).map((message) => message.body)).toEqual(["oi", "tudo bem?"]);
+  });
+
+  it("foto/arquivo vai para a ponte em stream, inteiro, e o prazo cresce com o tamanho", async () => {
+    expect(mediaSendTimeoutMs(0)).toBe(180_000);
+    expect(mediaSendTimeoutMs(1024 ** 3)).toBe(180_000 + 1024 * 1000);
+    const http = await import("node:http");
+    const received: Array<{ bytes: number; headers: Record<string, unknown> }> = [];
+    const server = http.createServer((req, res) => {
+      let bytes = 0;
+      req.on("data", (chunk: Buffer) => (bytes += chunk.length));
+      req.on("end", () => {
+        received.push({ bytes, headers: req.headers });
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ success: true, messageId: "WAM1" }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    let file: string | null = null;
+    try {
+      const { conversationId: id } = receiveWhatsAppMessage(db, inbound("M1", "manda a arte"));
+      const data = Buffer.alloc(3 * 1024 * 1024 + 7, 7);
+      const media = { ...(await saveMedia(data, { conversationId: id, name: "arte.pdf", mime: "application/pdf" })), hasThumb: false };
+      file = media.file;
+      const message = sendStaffMedia(db, id, ana, media, "Segue", { sign: false });
+      const port = (server.address() as { port: number }).port;
+      await deliverToWhatsApp(db, [message], { url: `http://127.0.0.1:${port}`, token: "tk" });
+      expect(received).toHaveLength(1);
+      expect(received[0].bytes).toBe(data.length);
+      expect(received[0].headers).toMatchObject({ "x-fare-token": "tk", "x-file-name": "arte.pdf", "x-kind": "documento" });
+      expect(listMessages(db, id).at(-1)).toMatchObject({ delivery: "enviada", deliveryError: null });
+    } finally {
+      server.close();
+      if (file) await removeMedia(file);
+    }
   });
 
   it("resposta da IA e do vendedor saem pela ponte (assinada), e falha fica marcada para reenviar", async () => {
