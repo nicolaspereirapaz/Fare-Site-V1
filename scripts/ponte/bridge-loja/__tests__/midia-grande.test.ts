@@ -21,7 +21,7 @@ describe("mídia recebida do WhatsApp pela ponte", () => {
     });
     await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
     try {
-      const painel = new FarePainel({ siteUrl: `http://127.0.0.1:${(site.address() as { port: number }).port}`, token: "tk", mediaDir: dir }, { log: { warn() {} } });
+      const painel = new FarePainel({ siteUrl: `http://127.0.0.1:${(site.address() as { port: number }).port}`, token: "tk", mediaDir: dir }, { log: { warn() {} } as unknown as Console });
       const chunks = Array.from({ length: 40 }, () => Buffer.alloc(256 * 1024, 3));
       const media = await painel.storeMedia(Readable.from(chunks), "ABC1", { kind: "documento", mime: "application/pdf", fileName: "ARQUIVO.pdf" });
       expect(media).toMatchObject({ kind: "documento", fileName: "ARQUIVO.pdf" });
@@ -36,7 +36,7 @@ describe("mídia recebida do WhatsApp pela ponte", () => {
   it("download que falha no meio não deixa arquivo pela metade na fila", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "ponte-midia-"));
     dirs.push(dir);
-    const painel = new FarePainel({ siteUrl: "http://127.0.0.1:9", token: "tk", mediaDir: dir }, { log: { warn() {} } });
+    const painel = new FarePainel({ siteUrl: "http://127.0.0.1:9", token: "tk", mediaDir: dir }, { log: { warn() {} } as unknown as Console });
     const broken = new Readable({ read() { this.push(Buffer.alloc(1024)); this.destroy(new Error("caiu")); } });
     await expect(painel.storeMedia(broken, "X1", { kind: "documento", mime: "application/pdf", fileName: "a.pdf" })).rejects.toThrow("caiu");
     expect(existsSync(path.join(dir, "X1.pdf"))).toBe(false);
