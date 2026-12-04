@@ -1,11 +1,13 @@
 import { randomInt } from "node:crypto";
 import { salvarCliente } from "@/lib/nfse/db";
 import { so } from "@/lib/nfse/dps";
-import { guardarEnvio, liberarNumero, marcarAutorizada, marcarCancelada, marcarDenegada, marcarIncerta, notaPorChave, reservarNumero, salvarCce } from "./db";
+import { guardarEnvio, liberarNumero, marcarAutorizada, marcarCancelada, marcarDenegada, marcarIncerta, notaPorChave, produtoPorCodigo, reservarNumero, salvarCce } from "./db";
 import { type Destinatario, type Frete, infNFeSupl, type Item, type Modelo, montarEvento, montarNfe, type TipoPagamento, totalCentavos, validarNota } from "./nfe";
 import { ambienteNfe, assinarNfe, autorizar, consultarChave, consultarRecibo, enviarEvento, nfeProc, procEvento, type Retorno, situacaoProt } from "./sefaz";
 
-export type Pedido = { modelo: Modelo; itens: Item[]; dest?: Destinatario; pagamento: TipoPagamento; frete: Frete; internet?: boolean };
+/** Da tela vêm só o produto (código), a quantidade e o valor; descrição, NCM e tributação vêm do cadastro (planilha). */
+export type ItemPedido = { codigo: string; quantidade: number; valorUnitCentavos: number };
+export type Pedido = { modelo: Modelo; itens: ItemPedido[]; dest?: Destinatario; pagamento: TipoPagamento; frete: Frete; internet?: boolean };
 export type Resultado = { ok: true; chave: string; numero: number } | { ok: false; erros: string[] };
 type Simples = { ok: true } | { ok: false; erros: string[] };
 
@@ -48,15 +50,34 @@ async function resolverDuvida(id: number, modelo: Modelo, ambiente: 1 | 2, nfe: 
   return { ok: false, erros: [motivo, "Não deu para confirmar se a nota saiu. Use \"Conferir na SEFAZ\" na lista antes de tentar de novo."] };
 }
 
+/** Monta os itens com os dados do cadastro. Produto fora do cadastro ou com cadastro incompleto não entra na nota. */
+export function itensDoCadastro(pedidos: ItemPedido[]): { itens: Item[]; erros: string[] } {
+  const erros: string[] = [];
+  const itens: Item[] = [];
+  (Array.isArray(pedidos) ? pedidos : []).forEach((it, i) => {
+    const prod = produtoPorCodigo(String(it?.codigo ?? "").trim());
+    if (!prod) return erros.push(`Produto ${i + 1}: código "${it?.codigo ?? ""}" não está no cadastro de produtos.`);
+    if (prod.problema) return erros.push(`Produto ${i + 1} (${prod.codigo} ${prod.descricao}): ${prod.problema}. Corrija no cadastro e envie a planilha de novo.`);
+    itens.push({
+      codigo: prod.codigo, gtin: prod.gtin, descricao: prod.descricao, ncm: prod.ncm, origem: prod.origem, unidade: prod.unidade,
+      csosn: prod.csosn, cfop: prod.cfop, cstPisCofins: prod.cstPisCofins, cstIpi: prod.cstIpi || undefined,
+      quantidade: it.quantidade, valorUnitCentavos: it.valorUnitCentavos,
+    });
+  });
+  return { itens, erros };
+}
+
 /** emitidaPor: nome de quem da equipe emitiu (fica no histórico). */
 export async function emitir(p: Pedido, emitidaPor?: string): Promise<Resultado> {
-  const erros = validarNota(p);
+  const doCadastro = itensDoCadastro(p.itens);
+  if (doCadastro.erros.length) return { ok: false, erros: doCadastro.erros };
+  const erros = validarNota({ ...p, itens: doCadastro.itens });
   if (erros.length) return { ok: false, erros };
 
   const ambiente = ambienteNfe();
   const serie = serieDo(p.modelo);
   const dest = p.dest ? { ...p.dest, doc: so(p.dest.doc) } : undefined;
-  const itens = p.itens.map((i) => ({ ...i, descricao: i.descricao.trim(), ncm: so(i.ncm), unidade: i.unidade.trim() }));
+  const itens = doCadastro.itens;
   const resumo = itens.map((i) => `${i.quantidade}x ${i.descricao}`).join("; ").slice(0, 300);
   const reserva = reservarNumero({ modelo: p.modelo, ambiente, serie, valorCentavos: totalCentavos(itens), destNome: dest?.nome?.trim() || undefined, resumo, emitidaPor });
 

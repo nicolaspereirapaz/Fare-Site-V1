@@ -3,13 +3,16 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { formatCep } from "@/lib/account/documents";
 import type { NotaNfe } from "@/lib/nfe/db";
-import { FRETES, type Frete, MODELOS, type Modelo, type Origem, ORIGENS, PAGAMENTOS, type TipoPagamento } from "@/lib/nfe/nfe";
+import { FRETES, type Frete, MODELOS, type Modelo, ORIGENS, PAGAMENTOS, type TipoPagamento } from "@/lib/nfe/nfe";
+import type { ProdutoNfe } from "@/lib/nfe/planilha";
 import { centavos, type Tomador } from "@/lib/nfse/dps";
 
 const CLIENTE = { doc: "", nome: "", ie: "", cep: "", logradouro: "", numero: "", complemento: "", bairro: "", cMun: "", xMun: "", uf: "", email: "", fone: "" };
 type Cliente = typeof CLIENTE;
-const ITEM = { descricao: "", ncm: "", origem: "0" as Origem, unidade: "UN", quantidade: "1", valor: "" };
-type Linha = typeof ITEM;
+type Linha = { id: number; produto: ProdutoNfe | null; quantidade: string; valor: string };
+let ultimaLinha = 0;
+/** Cada linha tem id próprio: tirar uma do meio não passa a busca de uma para outra. */
+const novaLinha = (): Linha => ({ id: ++ultimaLinha, produto: null, quantidade: "1", valor: "" });
 
 const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dataHora = (iso: string) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -30,7 +33,7 @@ async function enderecoPorCep(cep: string) {
 export function NfeEmissor({ ambiente }: { ambiente: 1 | 2 }) {
   const [notas, setNotas] = useState<NotaNfe[]>([]);
   const [modelo, setModelo] = useState<Modelo>(65);
-  const [itens, setItens] = useState<Linha[]>([{ ...ITEM }]);
+  const [itens, setItens] = useState<Linha[]>(() => [novaLinha()]);
   const [comCliente, setComCliente] = useState(false);
   const [cli, setCli] = useState<Cliente>(CLIENTE);
   const [pagamento, setPagamento] = useState<TipoPagamento>("17");
@@ -64,7 +67,7 @@ export function NfeEmissor({ ambiente }: { ambiente: 1 | 2 }) {
     if (m === 65 && pagamento === "90") setPagamento("17");
   }
 
-  const mudaItem = (i: number, campo: keyof Linha, valor: string) => setItens((l) => l.map((it, k) => (k === i ? { ...it, [campo]: valor } : it)));
+  const mudaItem = (i: number, mudanca: Partial<Linha>) => setItens((l) => l.map((it, k) => (k === i ? { ...it, ...mudanca } : it)));
 
   async function trocarCep(bruto: string, preencher = true) {
     const cep = formatCep(bruto);
@@ -98,14 +101,17 @@ export function NfeEmissor({ ambiente }: { ambiente: 1 | 2 }) {
     e.preventDefault();
     setErros([]);
     setOk(null);
-    const ruins = linhas.flatMap((l, i) => (!Number.isInteger(l.q) || l.q <= 0 || !l.v ? [`Produto ${i + 1}: confira quantidade e valor (ex.: 39,90).`] : []));
+    const ruins = linhas.flatMap((l, i) =>
+      !itens[i].produto ? [`Produto ${i + 1}: escolha o produto pelo código ou nome.`]
+      : itens[i].produto!.problema ? [`Produto ${i + 1}: ${itens[i].produto!.problema}. Corrija no cadastro e envie a planilha de novo.`]
+      : !Number.isInteger(l.q) || l.q <= 0 || !l.v ? [`Produto ${i + 1}: confira quantidade e valor (ex.: 39,90).`] : []);
     if (ruins.length) return setErros(ruins);
     if (ambiente === 1 && !window.confirm(`Emitir ${MODELOS[modelo]} DE VERDADE de ${brl(total)}${precisaCliente && cli.nome ? ` para ${cli.nome}` : ""}?`)) return;
 
     const dest = precisaCliente ? { ...Object.fromEntries(Object.entries(cli).map(([k, v]) => [k, v.trim() || undefined])), doc: cli.doc.replace(/\D/g, "") } : undefined;
     const corpo = {
       modelo, pagamento, frete, internet: modelo === 55 && internet, dest,
-      itens: itens.map((i, k) => ({ descricao: i.descricao, ncm: i.ncm, origem: i.origem, unidade: i.unidade, quantidade: linhas[k].q, valorUnitCentavos: linhas[k].v })),
+      itens: itens.map((i, k) => ({ codigo: i.produto?.codigo ?? "", quantidade: linhas[k].q, valorUnitCentavos: linhas[k].v })),
     };
     setEnviando(true);
     try {
@@ -114,7 +120,7 @@ export function NfeEmissor({ ambiente }: { ambiente: 1 | 2 }) {
       });
       if (j.ok) {
         setOk({ chave: j.chave, numero: j.numero });
-        setItens([{ ...ITEM }]);
+        setItens([novaLinha()]);
         setCli(CLIENTE);
         setAviso(null);
         setCepInfo(null);
@@ -155,22 +161,16 @@ export function NfeEmissor({ ambiente }: { ambiente: 1 | 2 }) {
         <fieldset className="nf-cliente">
           <legend>Produtos</legend>
           {itens.map((it, i) => (
-            <div className="nfe-item" key={i}>
-              <label className="qe-field nfe-desc"><span>Descrição</span><input maxLength={120} onChange={(e) => mudaItem(i, "descricao", e.target.value)} required value={it.descricao} /></label>
-              <label className="qe-field"><span>NCM</span><input inputMode="numeric" maxLength={10} onChange={(e) => mudaItem(i, "ncm", e.target.value)} placeholder="8 dígitos" required value={it.ncm} /></label>
-              <label className="qe-field"><span>Origem</span>
-                <select onChange={(e) => mudaItem(i, "origem", e.target.value)} value={it.origem}>
-                  {Object.entries(ORIGENS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
-              </label>
-              <label className="qe-field"><span>Un.</span><input maxLength={6} onChange={(e) => mudaItem(i, "unidade", e.target.value)} required value={it.unidade} /></label>
-              <label className="qe-field"><span>Qtde.</span><input inputMode="numeric" onChange={(e) => mudaItem(i, "quantidade", e.target.value)} required value={it.quantidade} /></label>
-              <label className="qe-field"><span>Valor unit. (R$)</span><input inputMode="decimal" onChange={(e) => mudaItem(i, "valor", e.target.value)} placeholder="0,00" required value={it.valor} /></label>
-              {itens.length > 1 ? <button aria-label={`Tirar produto ${i + 1}`} className="qe-btn-text" onClick={() => setItens((l) => l.filter((_, k) => k !== i))} type="button">Tirar</button> : null}
-            </div>
+            <ItemProduto
+              key={it.id}
+              linha={it}
+              numero={i + 1}
+              onMuda={(m) => mudaItem(i, m)}
+              onTira={itens.length > 1 ? () => setItens((l) => l.filter((_, k) => k !== i)) : undefined}
+            />
           ))}
           <div className="nfe-total">
-            <button className="qe-btn-text" onClick={() => setItens((l) => [...l, { ...ITEM }])} type="button">+ Produto</button>
+            <button className="qe-btn-text" onClick={() => setItens((l) => [...l, novaLinha()])} type="button">+ Produto</button>
             <b>Total {brl(total)}</b>
           </div>
         </fieldset>
@@ -236,6 +236,8 @@ export function NfeEmissor({ ambiente }: { ambiente: 1 | 2 }) {
         <button className="qe-btn qe-btn-primary nf-emitir" disabled={enviando} type="submit">{enviando ? "Emitindo…" : `${ambiente === 1 ? "Emitir" : "Emitir teste de"} ${MODELOS[modelo]}`}</button>
       </form>
 
+      <div className="nfe-lado">
+      <Cadastro />
       <section className="qe-card nf-lista">
         <h2>Últimas notas</h2>
         {notas.length ? (
@@ -269,7 +271,113 @@ export function NfeEmissor({ ambiente }: { ambiente: 1 | 2 }) {
           </ul>
         ) : <p className="qe-hint">Nenhuma nota emitida por aqui ainda.</p>}
       </section>
+      </div>
     </div>
+  );
+}
+
+const tributacao = (p: ProdutoNfe) =>
+  [`CSOSN ${p.csosn}`, `CFOP ${p.cfop}`, `PIS/COFINS ${p.cstPisCofins}`, p.cstIpi ? `IPI ${p.cstIpi}` : "", ORIGENS[p.origem]].filter(Boolean).join(" · ");
+
+/** Uma linha de produto: escolhe pelo código (ou barras, ou nome) no cadastro; tributação vem de lá, só leitura. */
+function ItemProduto({ linha, numero, onMuda, onTira }: { linha: Linha; numero: number; onMuda: (m: Partial<Linha>) => void; onTira?: () => void }) {
+  const [texto, setTexto] = useState(linha.produto?.codigo ?? "");
+  const [opcoes, setOpcoes] = useState<ProdutoNfe[]>([]);
+  const [info, setInfo] = useState<string | null>(null);
+  const pedido = useRef(0);
+
+  async function buscar(valor: string) {
+    setTexto(valor);
+    const escolhido = opcoes.find((p) => p.codigo === valor || p.barras === valor);
+    if (escolhido) return escolher(escolhido);
+    if (linha.produto) onMuda({ produto: null });
+    if (valor.trim().length < 2) return setOpcoes([]);
+    const meu = ++pedido.current;
+    const j = await pedirJson<{ produtos: ProdutoNfe[] }>(`/api/equipe/nfe/produtos?q=${encodeURIComponent(valor.trim())}`).catch(() => ({ produtos: [] }));
+    if (meu !== pedido.current) return;
+    setOpcoes(j.produtos);
+    const exato = j.produtos.find((p) => p.codigo === valor.trim() || p.barras === valor.trim());
+    if (exato) escolher(exato);
+    else setInfo(j.produtos.length ? null : "Nada no cadastro com esse código ou nome.");
+  }
+
+  function escolher(p: ProdutoNfe) {
+    setTexto(p.codigo);
+    setInfo(null);
+    onMuda({ produto: p, valor: p.vendaCentavos ? (p.vendaCentavos / 100).toFixed(2).replace(".", ",") : "" });
+  }
+
+  const p = linha.produto;
+  return (
+    <div className="nfe-item">
+      <label className="qe-field nfe-desc">
+        <span>Produto {numero}: código, barras ou nome</span>
+        <input list={`nfe-prod-${numero}`} onChange={(e) => void buscar(e.target.value)} placeholder="Ex.: 20001" required value={texto} />
+        <datalist id={`nfe-prod-${numero}`}>
+          {opcoes.map((o) => <option key={o.codigo} value={o.codigo}>{`${o.descricao}${o.barras ? ` (barras ${o.barras})` : ""}${o.problema ? " — com problema" : ""}`}</option>)}
+        </datalist>
+      </label>
+      <label className="qe-field"><span>Qtde.</span><input inputMode="numeric" onChange={(e) => onMuda({ quantidade: e.target.value })} required value={linha.quantidade} /></label>
+      <label className="qe-field"><span>Valor unit. (R$)</span><input inputMode="decimal" onChange={(e) => onMuda({ valor: e.target.value })} placeholder="0,00" required value={linha.valor} /></label>
+      {onTira ? <button aria-label={`Tirar produto ${numero}`} className="qe-btn-text" onClick={onTira} type="button">Tirar</button> : <span />}
+      {p ? (
+        <p className={`nfe-prod ${p.problema ? "is-problema" : ""}`}>
+          <b>{p.descricao}</b> · {p.unidade} · NCM {p.ncm}{p.gtin ? ` · GTIN ${p.gtin}` : ""}
+          <br />
+          {p.problema ? `Não dá para emitir: ${p.problema}.` : tributacao(p)}
+        </p>
+      ) : info ? <p className="qe-hint nfe-prod">{info}</p> : null}
+    </div>
+  );
+}
+
+type RetornoPlanilha = { ok: boolean; total?: number; problemas?: Array<{ codigo: string; descricao: string; problema: string }>; erros?: string[] };
+
+/** Cadastro de produtos usado nas notas: vem do relatório de produtos (.xlsx) do outro sistema. */
+function Cadastro() {
+  const [resumo, setResumo] = useState<{ total: number; comProblema: number | null } | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [retorno, setRetorno] = useState<RetornoPlanilha | null>(null);
+
+  useEffect(() => {
+    pedirJson<{ resumo: { total: number; comProblema: number | null } }>("/api/equipe/nfe/produtos").then((j) => setResumo(j.resumo)).catch(() => undefined);
+  }, []);
+
+  async function enviar(arquivo: File | undefined) {
+    if (!arquivo) return;
+    setEnviando(true);
+    setRetorno(null);
+    const corpo = new FormData();
+    corpo.set("planilha", arquivo);
+    const j = await pedirJson<RetornoPlanilha>("/api/equipe/nfe/produtos", { method: "POST", body: corpo }).catch((): RetornoPlanilha => ({ ok: false, erros: ["Sem resposta do servidor."] }));
+    setRetorno(j);
+    setEnviando(false);
+    if (j.ok) setResumo({ total: j.total ?? 0, comProblema: j.problemas?.length ?? 0 });
+  }
+
+  return (
+    <section className="qe-card nfe-cadastro">
+      <h2>Produtos e tributação</h2>
+      <p className="qe-hint">
+        {resumo?.total ? `${resumo.total} produtos no cadastro${resumo.comProblema ? `, ${resumo.comProblema} com problema (não emitem)` : ""}.` : "Nenhum produto cadastrado: envie o relatório de produtos."}
+      </p>
+      <label className="qe-btn qe-btn-secondary nfe-arquivo">
+        {enviando ? "Lendo planilha…" : "Atualizar com a planilha (.xlsx)"}
+        <input accept=".xlsx" disabled={enviando} onChange={(e) => { void enviar(e.target.files?.[0]); e.target.value = ""; }} type="file" />
+      </label>
+      {retorno?.erros?.length ? <ul className="nf-erros" role="alert">{retorno.erros.map((m) => <li key={m}>{m}</li>)}</ul> : null}
+      {retorno?.ok ? (
+        <div className="nf-ok" role="status">
+          {retorno.total} produtos importados.
+          {retorno.problemas?.length ? (
+            <details>
+              <summary>{retorno.problemas.length} com problema</summary>
+              <ul>{retorno.problemas.map((p) => <li key={p.codigo}>{p.codigo} {p.descricao}: {p.problema}</li>)}</ul>
+            </details>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
   );
 }
 

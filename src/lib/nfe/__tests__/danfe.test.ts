@@ -13,8 +13,8 @@ const prot = (chave: string) =>
 const base: DadosNfe = {
   modelo: 55, ambiente: 2, serie: "10", numero: 7, cNF: "12345678", emissao: new Date("2026-12-03T15:00:00Z"),
   itens: [
-    { descricao: "Caneca porcelana 325ml", ncm: "69120000", origem: "2", unidade: "UN", quantidade: 2, valorUnitCentavos: 5500 },
-    { descricao: "Porta-retrato 15x21", ncm: "70139900", origem: "0", unidade: "UN", quantidade: 1, valorUnitCentavos: 3990, codigo: "19104" },
+    { descricao: "Caneca porcelana 325ml", ncm: "69120000", origem: "2", unidade: "UN", quantidade: 2, valorUnitCentavos: 5500, csosn: "102", cfop: "5102", cstPisCofins: "49" },
+    { descricao: "Porta-retrato 15x21", ncm: "70139900", origem: "0", unidade: "UN", quantidade: 1, valorUnitCentavos: 3990, codigo: "19104", csosn: "300", cfop: "5102", cstPisCofins: "07", cstIpi: "53", gtin: "7891234567895" },
   ],
   dest: { doc: "11144477735", nome: "Cliente", cep: "13201014", logradouro: "Rua A", numero: "1", bairro: "Centro", cMun: "3525904", xMun: "Jundiai", uf: "SP" },
   pagamento: "17", frete: "9",

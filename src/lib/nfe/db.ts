@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { database } from "@/lib/auth";
+import type { ProdutoNfe } from "./planilha";
 
 /** Notas de produto (NF-e 55 e NFC-e 65) no banco do site. Migração idempotente no primeiro acesso, como o resto do site. */
 let migrado = false;
@@ -25,7 +26,15 @@ function banco(): DatabaseSync {
       emitida_por TEXT,
       criado_em TEXT NOT NULL,
       UNIQUE (modelo, ambiente, serie, numero)
-    );`);
+    );
+    CREATE TABLE IF NOT EXISTS fare_nfe_produtos (
+      codigo TEXT PRIMARY KEY,
+      barras TEXT NOT NULL,
+      dados TEXT NOT NULL,
+      busca TEXT NOT NULL,
+      problema TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS fare_nfe_produtos_barras ON fare_nfe_produtos (barras);`);
   migrado = true;
   return database;
 }
@@ -98,4 +107,42 @@ export function notaPorChave(chave: string) {
 
 export function ultimasNotas(limite = 50) {
   return banco().prepare(`SELECT ${COLUNAS} FROM fare_nfe_notas ORDER BY id DESC LIMIT ?`).all(limite) as NotaNfe[];
+}
+
+/** Busca sem acento e sem caixa. */
+const dobra = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** Troca o cadastro inteiro pelo da planilha (produto que saiu da planilha sai do cadastro). */
+export function substituirProdutos(produtos: ProdutoNfe[]) {
+  const d = banco();
+  d.exec("BEGIN IMMEDIATE");
+  try {
+    d.exec("DELETE FROM fare_nfe_produtos");
+    const ins = d.prepare("INSERT OR REPLACE INTO fare_nfe_produtos (codigo, barras, dados, busca, problema) VALUES (?, ?, ?, ?, ?)");
+    for (const p of produtos) ins.run(p.codigo, p.barras, JSON.stringify(p), dobra(`${p.codigo} ${p.barras} ${p.descricao}`), p.problema);
+    d.exec("COMMIT");
+  } catch (e) {
+    d.exec("ROLLBACK");
+    throw e;
+  }
+}
+
+/** Pelo código interno; se não houver, pelo código de barras (a loja usa os dois). */
+export function produtoPorCodigo(codigo: string): ProdutoNfe | undefined {
+  const d = banco();
+  const row = (d.prepare("SELECT dados FROM fare_nfe_produtos WHERE codigo = ?").get(codigo) ?? d.prepare("SELECT dados FROM fare_nfe_produtos WHERE barras = ? LIMIT 1").get(codigo)) as { dados: string } | undefined;
+  return row ? (JSON.parse(row.dados) as ProdutoNfe) : undefined;
+}
+
+export function buscarProdutos(texto: string, limite = 15): ProdutoNfe[] {
+  const t = dobra(texto.trim());
+  if (!t) return [];
+  const exato = produtoPorCodigo(texto.trim());
+  const rows = banco().prepare("SELECT dados FROM fare_nfe_produtos WHERE busca LIKE ? ORDER BY problema != '', codigo LIMIT ?").all(`%${t.replace(/[%_]/g, "")}%`, limite) as { dados: string }[];
+  const lista = rows.map((r) => JSON.parse(r.dados) as ProdutoNfe);
+  return exato ? [exato, ...lista.filter((p) => p.codigo !== exato.codigo)] : lista;
+}
+
+export function resumoProdutos() {
+  return banco().prepare("SELECT COUNT(*) AS total, SUM(problema != '') AS comProblema FROM fare_nfe_produtos").get() as { total: number; comProblema: number | null };
 }

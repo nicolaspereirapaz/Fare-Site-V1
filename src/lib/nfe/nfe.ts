@@ -44,6 +44,7 @@ export type Frete = keyof typeof FRETES;
 export const ORIGENS = { "0": "Nacional", "2": "Importado, comprado no Brasil" } as const;
 export type Origem = keyof typeof ORIGENS;
 
+/** Item da nota: dados e tributação vêm do cadastro de produtos (planilha), só quantidade e valor vêm da tela. */
 export type Item = {
   descricao: string;
   /** 8 dígitos. */
@@ -53,6 +54,15 @@ export type Item = {
   quantidade: number;
   valorUnitCentavos: number;
   codigo?: string;
+  /** GTIN do produto; vazio = "SEM GTIN". */
+  gtin?: string;
+  /** CSOSN do Simples (102, 103, 300 ou 400). */
+  csosn: string;
+  /** CFOP de venda dentro de SP (5xxx); fora de SP vira 6xxx. */
+  cfop: string;
+  cstPisCofins: string;
+  /** CST de IPI não tributado (51 a 55); vazio = sem grupo IPI. Só NF-e. */
+  cstIpi?: string;
 };
 
 export type Destinatario = {
@@ -120,12 +130,15 @@ export function montarChave(d: Pick<DadosNfe, "modelo" | "emissao" | "serie" | "
   return base + digitoChave(base);
 }
 
-/** CFOP e indicadores que dependem de quem compra e de onde. */
+/** Indicadores que dependem de quem compra e de onde. */
 export function operacao(modelo: Modelo, dest?: Pick<Destinatario, "uf" | "ie">) {
   const foraDeSp = modelo === 55 && !!dest?.uf && dest.uf !== EMITENTE.uf;
   const contribuinte = modelo === 55 && !!dest?.ie?.trim();
-  return { idDest: foraDeSp ? 2 : 1, cfop: foraDeSp ? "6102" : "5102", indIEDest: contribuinte ? 1 : 9, indFinal: contribuinte ? 0 : 1 };
+  return { idDest: foraDeSp ? 2 : 1, indIEDest: contribuinte ? 1 : 9, indFinal: contribuinte ? 0 : 1 };
 }
+
+/** O cadastro traz o CFOP de dentro do estado (5102); venda para outro estado troca o 5 por 6 (6102). */
+export const cfopDaOperacao = (cfop: string, idDest: number) => (idDest === 2 ? `6${cfop.slice(1)}` : cfop);
 
 export const totalCentavos = (itens: Pick<Item, "quantidade" | "valorUnitCentavos">[]) => itens.reduce((t, i) => t + i.quantidade * i.valorUnitCentavos, 0);
 
@@ -147,6 +160,7 @@ export function validarNota(p: { modelo?: unknown; itens?: Item[]; dest?: Destin
     if (!it?.unidade?.trim() || it.unidade.trim().length > 6) erros.push(`${n}: unidade com 1 a 6 letras (ex.: UN).`);
     if (!Number.isInteger(it?.quantidade) || it.quantidade <= 0) erros.push(`${n}: quantidade precisa ser um número inteiro maior que zero.`);
     if (!Number.isInteger(it?.valorUnitCentavos) || it.valorUnitCentavos <= 0) erros.push(`${n}: valor inválido.`);
+    if (!/^\d{3}$/.test(it?.csosn ?? "") || !/^5\d{3}$/.test(it?.cfop ?? "") || !/^\d{2}$/.test(it?.cstPisCofins ?? "")) erros.push(`${n}: sem tributação cadastrada.`);
   });
   if (!p.pagamento || !(p.pagamento in PAGAMENTOS)) erros.push("Escolha a forma de pagamento.");
   if (p.modelo === 65 && p.pagamento === "90") erros.push("NFC-e precisa de forma de pagamento.");
@@ -181,20 +195,31 @@ function destXml(d: Destinatario, ambiente: 1 | 2, indIEDest: number) {
   return `<dest>${id}${tag("xNome", nome)}${end}<indIEDest>${indIEDest}</indIEDest>${indIEDest === 1 ? `<IE>${so(d.ie!)}</IE>` : ""}${tag("email", d.email)}</dest>`;
 }
 
-function itemXml(it: Item, n: number, d: DadosNfe, cfop: string) {
+/** PIS e COFINS sem valor (Simples): não tributado (04 a 09) ou outras operações (49, 99). */
+export const PIS_NT = new Set(["04", "05", "06", "07", "08", "09"]);
+function pisCofins(cst: string) {
+  if (PIS_NT.has(cst)) return `<PIS><PISNT><CST>${cst}</CST></PISNT></PIS><COFINS><COFINSNT><CST>${cst}</CST></COFINSNT></COFINS>`;
+  return (
+    `<PIS><PISOutr><CST>${cst}</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS>` +
+    `<COFINS><COFINSOutr><CST>${cst}</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS>`
+  );
+}
+
+function itemXml(it: Item, n: number, d: DadosNfe, idDest: number) {
   const xProd = n === 1 && d.modelo === 65 && d.ambiente === 2 ? HOMOLOG_ITEM : it.descricao;
   const q = it.quantidade.toFixed(4);
   const un = esc(it.unidade.toUpperCase());
   return (
     `<det nItem="${n}"><prod>` +
-    `<cProd>${esc(it.codigo?.trim() || String(n))}</cProd><cEAN>SEM GTIN</cEAN><xProd>${esc(xProd)}</xProd><NCM>${so(it.ncm)}</NCM><CFOP>${cfop}</CFOP>` +
+    `<cProd>${esc(it.codigo?.trim() || String(n))}</cProd><cEAN>${it.gtin || "SEM GTIN"}</cEAN><xProd>${esc(xProd)}</xProd><NCM>${so(it.ncm)}</NCM>` +
+    `<CFOP>${cfopDaOperacao(it.cfop, idDest)}</CFOP>` +
     `<uCom>${un}</uCom><qCom>${q}</qCom><vUnCom>${v2(it.valorUnitCentavos)}</vUnCom><vProd>${v2(it.quantidade * it.valorUnitCentavos)}</vProd>` +
-    `<cEANTrib>SEM GTIN</cEANTrib><uTrib>${un}</uTrib><qTrib>${q}</qTrib><vUnTrib>${v2(it.valorUnitCentavos)}</vUnTrib><indTot>1</indTot>` +
+    `<cEANTrib>${it.gtin || "SEM GTIN"}</cEANTrib><uTrib>${un}</uTrib><qTrib>${q}</qTrib><vUnTrib>${v2(it.valorUnitCentavos)}</vUnTrib><indTot>1</indTot>` +
     `</prod><imposto>` +
-    // Simples Nacional sem permissão de crédito (CSOSN 102); PIS/COFINS recolhidos no DAS (CST 49, sem valor). A confirmar com o contador.
-    `<ICMS><ICMSSN102><orig>${it.origem}</orig><CSOSN>102</CSOSN></ICMSSN102></ICMS>` +
-    `<PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS>` +
-    `<COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS>` +
+    // Tributação do cadastro do produto (planilha). ICMSSN102 é o grupo dos CSOSN 102, 103, 300 e 400. NFC-e não leva IPI.
+    `<ICMS><ICMSSN102><orig>${it.origem}</orig><CSOSN>${it.csosn}</CSOSN></ICMSSN102></ICMS>` +
+    (d.modelo === 55 && it.cstIpi ? `<IPI><cEnq>999</cEnq><IPINT><CST>${it.cstIpi}</CST></IPINT></IPI>` : "") +
+    pisCofins(it.cstPisCofins) +
     `</imposto></det>`
   );
 }
@@ -220,7 +245,7 @@ export function montarNfe(d: DadosNfe) {
     `<UF>${EMITENTE.uf}</UF><CEP>${EMITENTE.cep}</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>${EMITENTE.fone}</fone></enderEmit>` +
     `<IE>${EMITENTE.ie}</IE><CRT>1</CRT></emit>` +
     (d.dest ? destXml(d.dest, d.ambiente, op.indIEDest) : "") +
-    d.itens.map((it, i) => itemXml(it, i + 1, d, op.cfop)).join("") +
+    d.itens.map((it, i) => itemXml(it, i + 1, d, op.idDest)).join("") +
     `<total><ICMSTot>${zeros("vBC", "vICMS", "vICMSDeson", "vFCP", "vBCST", "vST", "vFCPST", "vFCPSTRet")}<vProd>${v2(total)}</vProd>` +
     `${zeros("vFrete", "vSeg", "vDesc", "vII", "vIPI", "vIPIDevol", "vPIS", "vCOFINS", "vOutro")}<vNF>${v2(total)}</vNF></ICMSTot></total>` +
     `<transp><modFrete>${d.frete}</modFrete></transp>` +

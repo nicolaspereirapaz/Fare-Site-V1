@@ -44,7 +44,7 @@
 
 /* Emissor de NF-e e NFC-e (/equipe/nfe): mesma base; aqui só os produtos e as caixas de marcar. */
 .nfe-modelos { grid-template-columns: repeat(2, 1fr); }
-.nfe-item { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1.2fr) minmax(0, 1.6fr) 60px 60px minmax(0, 1.1fr) auto; gap: 8px; align-items: end; }
+.nfe-item { display: grid; grid-template-columns: minmax(0, 1fr) 80px 130px auto; gap: 4px 8px; align-items: end; }
 .nfe-item .qe-btn-text { padding-bottom: 10px; }
 .nfe-total { display: flex; justify-content: space-between; align-items: center; color: var(--qe-ink); }
 .nfe-check { display: flex; gap: 8px; align-items: center; justify-content: flex-start; font-size: 14px; color: var(--qe-text); cursor: pointer; }
@@ -53,3 +53,14 @@
   .nfe-item { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-bottom: 10px; border-bottom: 1px solid var(--qe-line-soft); }
   .nfe-item .nfe-desc { grid-column: 1 / -1; }
 }
+.nfe-lado { display: grid; gap: 16px; align-content: start; }
+.nfe-item .nfe-desc { min-width: 0; }
+.nfe-prod { grid-column: 1 / -1; margin: -2px 0 4px; font-size: 13px; color: var(--qe-muted); }
+.nfe-prod b { color: var(--qe-ink); font-weight: 600; }
+.nfe-prod.is-problema { color: #b42318; }
+.nfe-cadastro { display: grid; gap: 10px; }
+.nfe-cadastro h2, .nfe-cadastro .qe-hint { margin: 0; }
+.nfe-arquivo { position: relative; justify-self: start; cursor: pointer; }
+.nfe-arquivo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.nfe-cadastro details { margin-top: 6px; font-weight: 400; font-size: 13px; }
+.nfe-cadastro details ul { max-height: 220px; overflow: auto; margin: 6px 0 0; padding-left: 18px; }
