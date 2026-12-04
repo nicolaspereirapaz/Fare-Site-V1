@@ -63,7 +63,10 @@ export function marcarDenegada(id: number, xmlProc: string) {
   banco().prepare("UPDATE fare_nfe_notas SET status = 'denegada', xml = ? WHERE id = ?").run(xmlProc, id);
 }
 
-/** Rejeitada: a nota não existe na SEFAZ, então o número volta a ficar livre. */
+/**
+ * Rejeitada: a nota não existe na SEFAZ, então o número volta a ficar livre.
+ * Se já saiu nota depois, fica um buraco na numeração: em SP isso não se inutiliza mais (Ajuste SINIEF 40/2026, NT 2023.002 v1.02; a SEFAZ responde 998).
+ */
 export function liberarNumero(id: number) {
   banco().prepare("DELETE FROM fare_nfe_notas WHERE id = ?").run(id);
 }
