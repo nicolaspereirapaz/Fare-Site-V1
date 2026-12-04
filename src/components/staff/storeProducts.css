@@ -1,8 +1,6 @@
 /* Cadastro da Loja (/equipe/loja). Usa a base do editor de orçamento (.qe-page, .qe-card, .qe-btn). */
 .sp-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.sp-search { flex: 1 1 220px; }
-.sp-copy { display: flex; gap: 8px; flex: 2 1 360px; }
-.sp-copy input { flex: 1; }
+.sp-search { flex: 1 1 360px; }
 .sp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .sp-item { width: 100%; display: grid; grid-template-columns: auto 1fr auto auto; gap: 14px; align-items: center; padding: 8px 10px; border: 1px solid var(--qe-line-soft, #e7e9ef); border-radius: 10px; background: #fff; text-align: left; font: inherit; color: var(--qe-ink); cursor: pointer; }
 .sp-item:hover, .sp-item:focus-visible { border-color: var(--qe-lilac); }

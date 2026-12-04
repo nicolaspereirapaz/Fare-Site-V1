@@ -4,6 +4,7 @@ import type { Conversation, Message } from "@/lib/atendimento/types";
 /**
  * Quais mídias entram no ZIP e com que nome.
  * Nome no ZIP: "007 - 2026-11-02 14-31 - IMG-1234.jpg" (o número é o da lista de mídias do contato).
+ * O que o cliente apagou no WhatsApp vai para a pasta REVOKED_FOLDER, para não ser impresso junto.
  */
 export function mediaZipPlan(
   all: Array<Message & { mediaFile: string }>,
@@ -21,7 +22,7 @@ export function mediaZipPlan(
     .map(({ message, number }) => {
       const date = new Date(message.createdAt);
       const stamp = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}-${pad(date.getMinutes())}`;
-      let name = `${String(number).padStart(width, "0")} - ${stamp} - ${message.media!.name || "arquivo"}`;
+      let name = `${message.revokedAt ? REVOKED_FOLDER : ""}${String(number).padStart(width, "0")} - ${stamp} - ${message.media!.name || "arquivo"}`;
       while (used.has(name.toLowerCase())) name = name.replace(/(\.[^.]*)?$/, (ext) => `_${number}${ext}`);
       used.add(name.toLowerCase());
       return { name, file: message.mediaFile, date };
@@ -30,5 +31,7 @@ export function mediaZipPlan(
   const range = options.numbers ? formatNumberList(options.numbers).replace(/, /g, "_") : "todas";
   return { entries, zipName: `midias-${who}-${conversation.phone.slice(-4)}-${range}.zip` };
 }
+
+export const REVOKED_FOLDER = "APAGADAS PELO CLIENTE - NAO IMPRIMIR/";
 
 const pad = (value: number) => String(value).padStart(2, "0");

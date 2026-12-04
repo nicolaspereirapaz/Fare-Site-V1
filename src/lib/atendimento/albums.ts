@@ -8,7 +8,8 @@ export const ALBUM_MIN = 4;
 /** Fotos com até este intervalo entre uma e outra contam como o mesmo lote. */
 const ALBUM_GAP_MS = 3 * 60 * 1000;
 
-const isPhoto = (message: Message) => Boolean(message.media?.mime.startsWith("image/")) && message.author !== "sistema";
+// Foto que o cliente apagou fica fora do álbum: aparece sozinha, com o aviso de não imprimir.
+const isPhoto = (message: Message) => Boolean(message.media?.mime.startsWith("image/")) && message.author !== "sistema" && !message.revokedAt;
 
 function fitsAlbum(previous: Message, next: Message) {
   return (

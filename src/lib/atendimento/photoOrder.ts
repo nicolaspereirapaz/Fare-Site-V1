@@ -48,6 +48,7 @@ export async function createChatPhotoOrder(db: DatabaseSync, conversationId: str
   const chosen = media.filter((message) => input.messageIds.includes(message.id));
   if (chosen.length !== input.messageIds.length) throw new AtendimentoError("INVALID_REQUEST", "Alguma foto escolhida não é deste contato.");
   if (chosen.some((message) => !message.media?.mime.startsWith("image/"))) throw new AtendimentoError("INVALID_REQUEST", "Só fotos entram no pedido de revelação.");
+  if (chosen.some((message) => message.revokedAt)) throw new AtendimentoError("INVALID_REQUEST", "Alguma foto escolhida foi apagada pelo cliente no WhatsApp: tire do pedido.");
   const owner = resolveCustomer(db, input.customerRef);
   if (!owner) throw new AtendimentoError("INVALID_REQUEST", "Cadastro do cliente não encontrado.");
 

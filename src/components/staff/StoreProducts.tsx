@@ -58,18 +58,21 @@ async function post(body: unknown) {
   return data;
 }
 
+/** Busca da Loja: nome, categoria e códigos (sistema/Fare, fornecedor e código de barras/SKU de cada cor). */
+const searchText = (product: StoreProduct) =>
+  `${product.name} ${product.category} ${product.fareCode} ${product.supplierCode} ${product.variants.map((variant) => variant.sku).join(" ")}`;
+
 export function StoreProducts({ initial }: { initial: StoreProduct[] }) {
   const [products, setProducts] = useState(initial);
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<Form | null>(null);
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const words = plain(query).split(/\s+/).filter(Boolean);
-  const shown = products.filter((product) => words.every((word) => plain(`${product.name} ${product.category}`).includes(word)));
+  const shown = products.filter((product) => words.every((word) => plain(searchText(product)).includes(word)));
 
   function open(next: Form) {
     setForm(next);
@@ -81,16 +84,17 @@ export function StoreProducts({ initial }: { initial: StoreProduct[] }) {
   const changeVariant = (key: number, patch: Partial<VariantForm>) => setForm((current) => (current ? { ...current, variants: current.variants.map((variant) => (variant.key === key ? { ...variant, ...patch } : variant)) } : current));
 
   async function copyFromCatalog() {
-    if (!code.trim()) return;
+    const code = query.trim();
+    if (!code) return;
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/backoffice/loja?copiar=${encodeURIComponent(code.trim())}`, { cache: "no-store" });
+      const response = await fetch(`/api/backoffice/loja?copiar=${encodeURIComponent(code)}`, { cache: "no-store" });
       const data = (await response.json().catch(() => ({}))) as { product?: StoreProductInput; message?: string };
       if (!response.ok || !data.product) throw new Error(data.message ?? "Produto não encontrado no catálogo.");
       open(toForm(data.product));
       setNotice("Copiado do catálogo: preço sugerido = custo × 2 e estoque 0. Confira antes de salvar.");
-      setCode("");
+      setQuery("");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Erro inesperado.");
     } finally {
@@ -222,12 +226,9 @@ export function StoreProducts({ initial }: { initial: StoreProduct[] }) {
         <div className="sp-toolbar">
           <div className="qe-search sp-search">
             <Search aria-hidden="true" size={16} />
-            <input aria-label="Buscar produto da loja" onChange={(event) => setQuery(event.target.value)} placeholder="Buscar na loja..." value={query} />
+            <input aria-label="Buscar produto da loja por nome ou código" onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por nome ou código..." value={query} />
           </div>
-          <form className="sp-copy" onSubmit={(event) => { event.preventDefault(); void copyFromCatalog(); }}>
-            <input aria-label="Código do catálogo" onChange={(event) => setCode(event.target.value)} placeholder="Código do catálogo (ex.: 04070 ou X10304)" value={code} />
-            <button className="qe-btn qe-btn-secondary" disabled={busy || !code.trim()} type="submit">Copiar do catálogo</button>
-          </form>
+          <button className="qe-btn qe-btn-secondary" disabled={busy || !query.trim()} onClick={() => void copyFromCatalog()} title="Copia do catálogo (XBZ, Spot, Asia) o produto com o código digitado na busca" type="button">Copiar do catálogo</button>
           <button className="qe-btn qe-btn-primary" onClick={() => open({ ...EMPTY, variants: [emptyVariant()] })} type="button"><Plus size={15} /> Novo produto</button>
         </div>
         {notice ? <p className="qe-hint">{notice}</p> : null}
@@ -236,6 +237,7 @@ export function StoreProducts({ initial }: { initial: StoreProduct[] }) {
 
       <section className="qe-card">
         <h2>{units(shown.length)} {shown.length === 1 ? "produto" : "produtos"}</h2>
+        {products.length && !shown.length ? <p className="qe-hint">Nenhum produto da loja com essa busca.</p> : null}
         {!products.length ? <p className="qe-hint">Nenhum produto cadastrado. Use &quot;Copiar do catálogo&quot; (XBZ, Spot, Asia) ou &quot;Novo produto&quot;.</p> : null}
         <ul className="sp-list">
           {shown.map((product) => {

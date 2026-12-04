@@ -123,6 +123,8 @@ export type Message = {
   /** Editada / apagada pela equipe (data). Apagada: texto e mídia já saíram do banco. */
   editedAt?: string;
   deletedAt?: string;
+  /** Apagada pelo cliente no WhatsApp ("apagar para todos"), data. A mídia fica no painel, marcada para não imprimir. */
+  revokedAt?: string;
   createdAt: string;
 };
 

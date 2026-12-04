@@ -481,7 +481,7 @@ function ChatPanel({
         // Editada / apagada (por outra pessoa da equipe): troca o balão.
         const changes = new Map((data.changes ?? []).map((entry) => [entry.id, entry]));
         if (changes.size) {
-          const stale = (message: Message) => changes.has(message.id) && (changes.get(message.id)!.editedAt !== message.editedAt || changes.get(message.id)!.deletedAt !== message.deletedAt);
+          const stale = (message: Message) => changes.has(message.id) && (changes.get(message.id)!.editedAt !== message.editedAt || changes.get(message.id)!.deletedAt !== message.deletedAt || changes.get(message.id)!.revokedAt !== message.revokedAt);
           setMessages((list) => (list.some(stale) ? list.map((message) => (stale(message) ? changes.get(message.id)! : message)) : list));
         }
         if (data.conversation.unread) {
@@ -1093,7 +1093,7 @@ function MessageBubble({
     <>
       {dayLabel ? <div className="at-day">{dayLabel}</div> : null}
       <div
-        className={`at-bubble at-bubble-${message.author}${sameAuthor ? " is-grouped" : ""}${Object.keys(message.reactions ?? {}).length ? " has-reactions" : ""}${select.className}`}
+        className={`at-bubble at-bubble-${message.author}${sameAuthor ? " is-grouped" : ""}${Object.keys(message.reactions ?? {}).length ? " has-reactions" : ""}${message.revokedAt ? " is-revoked" : ""}${select.className}`}
         id={`msg-${message.id}`}
         onClickCapture={select.onClickCapture}
       >
@@ -1109,6 +1109,7 @@ function MessageBubble({
         {!sameAuthor ? <AuthorLabel group={group} message={message} /> : null}
         <QuotedSnippet id={message.replyToId} lookup={lookup} onJump={onJump} />
         <MessageMediaView message={message} onOpen={onOpenPhoto} />
+        {message.revokedAt ? <div className="at-revoked">🚫 Apagada pelo cliente no WhatsApp{message.media ? " — não imprimir" : ""}</div> : null}
         <InteractiveOptions message={message} stale={menuStale} />
         {message.deletedAt ? (
           <div className="at-bubble-text at-deleted">🚫 Mensagem apagada</div>

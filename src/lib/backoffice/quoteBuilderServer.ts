@@ -67,11 +67,11 @@ function storeBuilderProduct(product: StoreProduct): BuilderProduct {
 
 const plain = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** Aba Loja: busca pelo nome, categoria e códigos (Fare e fornecedor); filtros e ordem da equipe valem sobre o PREÇO de venda (no lugar do custo). */
+/** Aba Loja: busca pelo nome, categoria e códigos (Fare/sistema, fornecedor e código de barras/SKU da cor); filtros e ordem da equipe valem sobre o PREÇO de venda (no lugar do custo). */
 function browseStore(filters: StaffFilters) {
   const words = plain(filters.query).split(/\s+/).filter(Boolean);
   const entries = listStoreProducts(database)
-    .filter((product) => words.every((word) => plain(`${product.name} ${product.category} ${product.fareCode} ${product.supplierCode}`).includes(word)))
+    .filter((product) => words.every((word) => plain(`${product.name} ${product.category} ${product.fareCode} ${product.supplierCode} ${product.variants.map((variant) => variant.sku).join(" ")}`).includes(word)))
     .map((product) => ({
       ref: product,
       name: product.name,

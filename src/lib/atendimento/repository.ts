@@ -116,6 +116,8 @@ export function runAtendimentoMigrations(db: DatabaseSync) {
   // v13: mensagem da loja editada ou apagada pela equipe (data; o painel mostra "editada" / "apagada").
   addColumn(db, "atd_messages", "edited_at", "TEXT");
   addColumn(db, "atd_messages", "deleted_at", "TEXT");
+  // v15: mensagem que o cliente apagou no WhatsApp (data; conteúdo fica, o painel marca "não imprimir").
+  addColumn(db, "atd_messages", "revoked_at", "TEXT");
   // v14: transferência de conversa entre vendedores (pendente -> aceita / recusada) e último vendedor que respondeu.
   db.exec(`
     CREATE TABLE IF NOT EXISTS atd_transfers (
@@ -283,6 +285,7 @@ function toMessage(row: ConversationRow): Message {
     ...(row.reactions ? { reactions: parseReactions(row.reactions) } : {}),
     ...(row.edited_at ? { editedAt: String(row.edited_at) } : {}),
     ...(row.deleted_at ? { deletedAt: String(row.deleted_at) } : {}),
+    ...(row.revoked_at ? { revokedAt: String(row.revoked_at) } : {}),
     createdAt: String(row.created_at),
   };
 }
@@ -378,10 +381,15 @@ export function clearMessage(db: DatabaseSync, message: Message): string | null 
   return file;
 }
 
-/** Mensagens editadas ou apagadas recentemente (mudam depois que já apareceram no painel). */
+/** Marca a mensagem que o cliente apagou no WhatsApp (só a 1ª vez; devolve se marcou agora). */
+export function markRevoked(db: DatabaseSync, messageId: string) {
+  return db.prepare("UPDATE atd_messages SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").run(nowIso(), messageId).changes > 0;
+}
+
+/** Mensagens editadas ou apagadas recentemente, pela equipe ou pelo cliente (mudam depois que já apareceram no painel). */
 export function recentChanges(db: DatabaseSync, conversationId: string): Message[] {
   return (db
-    .prepare("SELECT * FROM atd_messages WHERE conversation_id = ? AND (edited_at IS NOT NULL OR deleted_at IS NOT NULL) ORDER BY seq DESC LIMIT 50")
+    .prepare("SELECT * FROM atd_messages WHERE conversation_id = ? AND (edited_at IS NOT NULL OR deleted_at IS NOT NULL OR revoked_at IS NOT NULL) ORDER BY seq DESC LIMIT 50")
     .all(conversationId) as ConversationRow[]).map(toMessage);
 }
 

@@ -14,6 +14,8 @@ import {
   externalIdOf,
   getMessage,
   clearMessage,
+  listContactMedia,
+  markRevoked,
   setMessageText,
   mediaFileOf,
   messageByExternalId,
@@ -202,6 +204,24 @@ export function receiveWhatsAppReaction(db: DatabaseSync, body: Record<string, u
   const name = (key: string) => (typeof body[key] === "string" ? String(body[key]).trim().slice(0, 80) : "");
   const who = body.fromPhone === true ? "loja" : isGroupChat(name("chatId")) ? name("pushName") || name("phone") || "Participante" : "cliente";
   setReaction(db, message.id, who, reaction.emoji);
+  return { applied: true };
+}
+
+/**
+ * Cliente apagou uma mensagem no WhatsApp ("apagar para todos"): o painel marca a mensagem (a mídia fica, para a equipe
+ * ver o que NÃO imprimir) e, se era foto/arquivo, avisa na conversa com o número da lista de mídias.
+ * Só mensagem do próprio cliente; o resto (mensagem desconhecida, da loja, aviso repetido) é ignorado.
+ */
+export function receiveWhatsAppRevoke(db: DatabaseSync, body: Record<string, unknown>): { applied: boolean } {
+  const targetId = typeof body.revoked === "string" ? body.revoked.trim().slice(0, 200) : "";
+  if (!targetId) throw new AtendimentoError("INVALID_REQUEST", "Mensagem apagada inválida.");
+  const message = messageByExternalId(db, targetId);
+  if (!message || message.author !== "cliente" || body.fromPhone === true || !markRevoked(db, message.id)) return { applied: false };
+  if (message.media) {
+    const number = listContactMedia(db, message.conversationId).findIndex((item) => item.id === message.id) + 1;
+    const what = message.media.kind === "imagem" ? "a foto" : message.media.kind === "video" ? "o vídeo" : "o arquivo";
+    addMessage(db, { conversationId: message.conversationId, author: "sistema", body: `O cliente apagou ${what}${number ? ` nº ${number}` : ""} no WhatsApp: não imprimir.` });
+  }
   return { applied: true };
 }
 

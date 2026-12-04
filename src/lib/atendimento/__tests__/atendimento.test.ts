@@ -32,7 +32,7 @@ import os from "node:os";
 import nodePath from "node:path";
 import { createRealBrain, realAiConfig, summaryFrom, toWhatsAppFormat } from "@/lib/atendimento/hermesBrain";
 import { detectIntent, extractName, simulatedBrain, type Brain } from "@/lib/atendimento/simulatedBrain";
-import { changeMessage, deliverToWhatsApp, mediaSendTimeoutMs, importWhatsAppHistory, isReactionEmoji, parseInbound, reactToMessage, receiveWhatsAppMessage, receiveWhatsAppReaction, tokenMatches } from "@/lib/atendimento/whatsapp";
+import { changeMessage, deliverToWhatsApp, mediaSendTimeoutMs, importWhatsAppHistory, isReactionEmoji, parseInbound, reactToMessage, receiveWhatsAppMessage, receiveWhatsAppReaction, receiveWhatsAppRevoke, tokenMatches } from "@/lib/atendimento/whatsapp";
 import { conversationForPhone, recentChanges, recentReactions } from "@/lib/atendimento/repository";
 import { acceptedMime, crc32, downloadOnlyMime, kindFromMime, mediaPath, mediaRetentionDays, pruneOldMedia, redoThumbs, removeMedia, safeFileName, saveMedia } from "@/lib/atendimento/media";
 import { mediaZipPlan } from "@/lib/atendimento/mediaZip";
@@ -476,6 +476,37 @@ describe("WhatsApp pela ponte", () => {
     expect(listMessages(db, groupId)[0].reactions).toEqual({ Bia: "🔥", loja: "👏" });
   });
 
+  it("cliente apagou no WhatsApp: marca (a foto fica), avisa com o número da mídia, sai do álbum e não vale para a loja", () => {
+    const { conversationId: id } = receiveWhatsAppMessage(db, inbound("F1", "[imagem]"));
+    receiveWhatsAppMessage(db, inbound("F2", "oi"));
+    const photo = listMessages(db, id)[0];
+    db.prepare("UPDATE atd_messages SET media_file = 'c/f1.jpg', media_kind = 'imagem', media_mime = 'image/jpeg', media_name = 'f1.jpg', media_size = 1 WHERE id = ?").run(photo.id);
+
+    expect(receiveWhatsAppRevoke(db, { revoked: "F1", chatId: "5511977776666@s.whatsapp.net" })).toEqual({ applied: true });
+    expect(receiveWhatsAppRevoke(db, { revoked: "F1" })).toEqual({ applied: false }); // aviso repetido
+    expect(receiveWhatsAppRevoke(db, { revoked: "NAO-EXISTE" })).toEqual({ applied: false });
+    expect(receiveWhatsAppRevoke(db, { revoked: "F2", fromPhone: true })).toEqual({ applied: false });
+    expect(() => receiveWhatsAppRevoke(db, { revoked: "" })).toThrow(AtendimentoError);
+
+    const [revoked, text, note] = listMessages(db, id);
+    expect(revoked.revokedAt).toBeTruthy();
+    expect(revoked.media?.name).toBe("f1.jpg"); // a foto continua no painel
+    expect(text.revokedAt).toBeUndefined();
+    expect(note).toMatchObject({ author: "sistema", body: "O cliente apagou a foto nº 1 no WhatsApp: não imprimir." });
+    expect(recentChanges(db, id).map((message) => message.id)).toContain(revoked.id);
+
+    // Texto apagado: marca, sem aviso. Mensagem da loja nunca é marcada.
+    expect(receiveWhatsAppRevoke(db, { revoked: "F2" })).toEqual({ applied: true });
+    expect(listMessages(db, id)).toHaveLength(3);
+    const note2 = addNote(db, id, ana, "interna");
+    db.prepare("UPDATE atd_messages SET external_id = 'N1' WHERE id = ?").run(note2.id);
+    expect(receiveWhatsAppRevoke(db, { revoked: "N1" })).toEqual({ applied: false });
+
+    // Fora do álbum: 4 fotos seguidas com uma apagada não viram álbum.
+    const pics = [0, 1, 2, 3].map((n) => ({ ...revoked, body: "", id: `p${n}`, revokedAt: n === 1 ? "x" : undefined, createdAt: new Date(2026, 0, 1, 10, n).toISOString() }));
+    expect(groupMessages(pics).map((block) => block.kind)).toEqual(["mensagem", "mensagem", "mensagem", "mensagem"]);
+  });
+
   it("editar e apagar: no WhatsApp vai pela ponte (com a assinatura), respeita os prazos e só vale para mensagens da loja", async () => {
     const { conversationId: id } = receiveWhatsAppMessage(db, inbound("E1", "oi"));
     const ok = fakeBridge();
@@ -697,6 +728,9 @@ describe("mídias", () => {
       "004 - 2026-11-02 14-04 - x.jpg",
     ]);
     expect(plan.zipName).toBe("midias-Maria-Souza-4444-1-4.zip");
+    // Apagada pelo cliente: vai para a pasta de não imprimir.
+    const revoked = mediaZipPlan([{ ...all[0], revokedAt: "x" }, all[1]], { contactName: "Maria", phone: "5511955554444" }, { numbers: null, onlyPhotos: false, onlyCustomer: false });
+    expect(revoked.entries.map((entry) => entry.name)).toEqual(["APAGADAS PELO CLIENTE - NAO IMPRIMIR/001 - 2026-11-02 14-01 - IMG.jpg", "002 - 2026-11-02 14-02 - IMG.jpg"]);
     expect(mediaZipPlan(all, { contactName: "", phone: "5511955554444" }, { numbers: null, onlyPhotos: true, onlyCustomer: true }).entries.map((entry) => entry.file)).toEqual(["c/1", "c/2", "c/4", "c/5"]);
     const some = mediaZipPlan(all, { contactName: "Ana", phone: "5511955554444" }, { numbers: parseNumberList("1, 3-4", 5), onlyPhotos: false, onlyCustomer: false });
     expect(some.entries.map((entry) => entry.file)).toEqual(["c/1", "c/3", "c/4"]);

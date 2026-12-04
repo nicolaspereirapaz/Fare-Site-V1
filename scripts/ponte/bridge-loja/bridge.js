@@ -153,6 +153,9 @@ async function painelEvent(msg, base) {
   // Reação (emoji) numa mensagem: o painel mostra no balão; emoji vazio = tirou. Histórico antigo não traz reações.
   const reaction = content.reactionMessage;
   if (reaction) return base.historico || !reaction.key?.id ? null : { ...base, reaction: { id: String(reaction.key.id), emoji: String(reaction.text || '') } };
+  // "Apagar para todos": o site marca a mensagem apagada (a foto fica, com aviso de não imprimir). Outros avisos de protocolo não vão.
+  const protocol = content.protocolMessage;
+  if (protocol) return base.historico || protocol.type !== proto.Message.ProtocolMessage.Type.REVOKE || !protocol.key?.id ? null : { ...base, revoked: String(protocol.key.id) };
   const media = mediaInfo(content);
   // Para o painel poder citar esta mensagem depois (histórico antigo não entra: tiraria as recentes da memória).
   if (!base.historico) messageStore.remember(msg);

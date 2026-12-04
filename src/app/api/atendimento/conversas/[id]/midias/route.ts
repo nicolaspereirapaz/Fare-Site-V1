@@ -14,6 +14,7 @@ export const GET = withStaff(async (_staff, _request, context: RouteContext<"/ap
     caption: message.body,
     createdAt: message.createdAt,
     media: message.media,
+    revokedAt: message.revokedAt,
   }));
   return json({ media });
 });

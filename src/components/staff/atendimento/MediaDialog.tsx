@@ -16,6 +16,8 @@ type MediaItem = {
   caption: string;
   createdAt: string;
   media: MessageMedia;
+  /** Apagada pelo cliente no WhatsApp: não imprimir. */
+  revokedAt?: string;
 };
 
 type Kind = "todas" | "fotos";
@@ -61,7 +63,8 @@ export function MediaDialog({ conversation, customers, onClose }: { conversation
   const typed = numbersText.trim() !== "";
   // Nada escolhido = todas (as do filtro).
   const selected = typed ? visible.filter((item) => chosen.has(item.number)) : visible;
-  const selectedPhotos = selected.filter((item) => item.media.mime.startsWith("image/"));
+  // Pedido de revelação nunca leva foto que o cliente apagou.
+  const selectedPhotos = selected.filter((item) => item.media.mime.startsWith("image/") && !item.revokedAt);
 
   /** Clique marca/desmarca uma; Shift+clique marca da última clicada até esta (como no Windows). */
   function pick(number: number, range: boolean) {
@@ -155,9 +158,9 @@ export function MediaDialog({ conversation, customers, onClose }: { conversation
             const inRange = typed && chosen.has(item.number);
             const Icon = item.media.mime.startsWith("video/") ? Video : item.media.mime.startsWith("audio/") ? Mic : FileText;
             return (
-              <li className={inRange ? "is-selected" : undefined} key={item.id}>
+              <li className={[inRange && "is-selected", item.revokedAt && "is-revoked"].filter(Boolean).join(" ") || undefined} key={item.id}>
                 <button
-                  aria-label={`Mídia nº ${item.number}: ${item.media.name}. Clique para escolher; Shift+clique escolhe a faixa.`}
+                  aria-label={`Mídia nº ${item.number}: ${item.media.name}${item.revokedAt ? " (apagada pelo cliente, não imprimir)" : ""}. Clique para escolher; Shift+clique escolhe a faixa.`}
                   aria-pressed={inRange}
                   className="at-media-tile"
                   onClick={(event) => pick(item.number, event.shiftKey)}
@@ -175,6 +178,7 @@ export function MediaDialog({ conversation, customers, onClose }: { conversation
                   )}
                   <span className="at-media-number">{item.number}</span>
                   {item.author !== "cliente" ? <span className="at-media-who">{item.authorName || "Equipe"}</span> : null}
+                  {item.revokedAt ? <span className="at-media-revoked">Apagada pelo cliente · não imprimir</span> : null}
                 </button>
                 <a className="at-media-open" href={mediaUrl(item.id, { download: true })} title="Baixar só esta">
                   <Download aria-hidden="true" size={14} />
