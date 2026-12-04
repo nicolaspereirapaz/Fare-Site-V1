@@ -82,6 +82,7 @@ export const products: Product[] = [
         values: [
           { id: "10x15", label: "10 × 15 cm" },
           { id: "13x18", label: "13 × 18 cm" },
+          { id: "15x20", label: "15 × 20 cm" },
           { id: "15x21", label: "15 × 21 cm" },
         ],
       },

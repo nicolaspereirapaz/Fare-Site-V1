@@ -71,6 +71,7 @@ const DEV_SIZES: Array<[RegExp, string, "pequena" | "grande"]> = [
   [/10\s*x\s*15/, "10x15", "pequena"],
   [/9\s*x\s*12/, "9x12", "pequena"],
   [/13\s*x\s*18/, "13x18", "grande"],
+  [/15\s*x\s*20/, "15x20", "grande"],
   [/15\s*x\s*21/, "15x21", "grande"],
 ];
 /** [até quantidade, pequena (9x12/10x15), grande (13x18/15x21)] — tabela pública aprovada. */

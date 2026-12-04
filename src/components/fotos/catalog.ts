@@ -128,7 +128,9 @@ const PRO_IMA_PRICES: Record<string, number> = {
 
 // Tabelas da loja (imagens de WhatsApp de 16/10). Grandes formatos: lista aprovada; outros tamanhos sob consulta.
 export const SIZES: Size[] = [
-  rev(9, 12, "p", mm(89, 127)), rev(10, 15, "p", mm(102, 152)), rev(13, 18, "m", mm(127, 178)), rev(15, 21, "m", mm(152, 216)),
+  rev(9, 12, "p", mm(89, 127)), rev(10, 15, "p", mm(102, 152)), rev(13, 18, "m", mm(127, 178)),
+  // 15 × 20 (04/12): mesmo preço da 15 × 21 (coluna "m" e tabela profissional).
+  rev(15, 20, "m", mm(152, 203)), rev(15, 21, "m", mm(152, 216)),
   ...RETRO_SIZES,
   ...STAFF_RETRO_SIZES,
   // 20 × 20: não estava na tabela de preços; mesmo valor da 20 × 30.
@@ -260,7 +262,7 @@ export function stepLabel(size: Size, i: number) {
  * Retrô sem ímã (03/11): Instax R$ 0,70 e Polaroid R$ 1,50. Foto com ímã: tabela profissional própria (PRO_IMA_PRICES).
  */
 export const PRO_PRICES: Record<string, number> = {
-  "9x12": 1, "10x15": 1, "13x18": 2, "15x21": 2, "20x25": 4.3, "20x30": 4.3, "24x30": 5.4, "30x30": 8,
+  "9x12": 1, "10x15": 1, "13x18": 2, "15x20": 2, "15x21": 2, "20x25": 4.3, "20x30": 4.3, "24x30": 5.4, "30x30": 8,
   "30x40": 14, "30x45": 14, "30x60": 30, "40x50": 58, "45x60": 58, "50x60": 65, "50x70": 74, "50x75": 74, "60x100": 120,
   instax: 0.7, polaroid: 1.5,
   ...Object.fromEntries(IMA_SIZES.map((size) => [size.id, PRO_IMA_PRICES[size.id] ?? size.price!])),

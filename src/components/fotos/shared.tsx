@@ -247,7 +247,7 @@ export function PriceTable({ group, counts }: { group: SizeGroup; counts?: Recor
       <div className="quantity-range-table">
         {group === "revelacao" ? (
           <>
-            <div className="quantity-range-head fp-price-row" aria-hidden="true"><span>Quantidade</span><span>9 × 12 ou 10 × 15</span><span>13 × 18 ou 15 × 21</span></div>
+            <div className="quantity-range-head fp-price-row" aria-hidden="true"><span>Quantidade</span><span>9 × 12 ou 10 × 15</span><span>13 × 18, 15 × 20 ou 15 × 21</span></div>
             {TIERS.map((tier) => (
               <div className="quantity-range-row fp-price-row" key={tier.label}>
                 <span>{tier.label}</span>
