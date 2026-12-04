@@ -377,8 +377,11 @@ export async function assemblePhotoFolder(database: DatabaseSync, input: {
     }
     try {
       inTransaction(database, () => {
+        // Reenvio: o registro novo herda quem da equipe criou o pedido (etiqueta no quadro).
+        const createdBy = previous ? (database.prepare("SELECT created_by FROM fare_photo_orders WHERE id = ?").get(previous.id) as { created_by: string | null } | undefined)?.created_by : null;
         if (previous) database.prepare("DELETE FROM fare_photo_orders WHERE id = ?").run(previous.id);
         insertPhotoOrder(database, { ...order, customerNumber: customer.number });
+        if (createdBy) database.prepare("UPDATE fare_photo_orders SET created_by = ? WHERE id = ?").run(createdBy, order.id);
         input.commit?.(order);
       });
     } catch (error) {

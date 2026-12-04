@@ -15,7 +15,7 @@ vi.stubEnv("FARE_PHOTO_UPLOADS_DIR", path.join(root, "envios"));
 const { createPhotoLink, photoLinkView, reopenPhotoLink, submitPhotoLink } = await import("@/lib/photoLinks/links");
 const { assemblePhotoFolder, createPhotoOrder, readPhotos, validatePhotos } = await import("@/lib/photoOrders/finalize");
 const { readUpload, saveUpload } = await import("@/lib/photoOrders/uploads");
-const { getPhotoOrder } = await import("@/lib/photoOrders/repository");
+const { getPhotoOrder, photoOrderCreator, setPhotoOrderCreator } = await import("@/lib/photoOrders/repository");
 const { createManualQuote, findQuoteById } = await import("@/lib/quotes/repository");
 const { createOrder, findOrderById } = await import("@/lib/orders/repository");
 const { closeSiteOrder } = await import("@/lib/orders/payments");
@@ -227,6 +227,7 @@ describe("link das fotos: alterar depois de enviar", () => {
     });
     const orderId = result.order.orderId!;
     expect(result.order.photos).toEqual([expect.objectContaining({ original: "Originais/foto-01 - site.jpg", zoom: 1.4, copies: 3 })]);
+    setPhotoOrderCreator(database, orderId, "Isabela");
     const token = createPhotoLink(database, "order", orderId, "Equipe");
     expect(photoLinkView(database, token)).toMatchObject({ editable: true, submittedAt: result.order.createdAt, previous: { id: result.order.id, photos: 1, copies: 3 } });
     const reopened = await reopenPhotoLink(database, token);
@@ -235,6 +236,7 @@ describe("link das fotos: alterar depois de enviar", () => {
     expect(again.photoOrder).toMatchObject({ code: result.order.code, folder: result.order.folder, delivery: "entrega", orderId });
     expect(getPhotoOrder(database, result.order.id)).toBeNull();
     expect(findOrderById(database, orderId)!.items).toEqual([expect.objectContaining({ productName: "Revelação 10 × 15 cm · papel Brilho", quantity: 8 })]);
+    expect(photoOrderCreator(database, orderId)).toBe("Isabela"); // reenvio não apaga quem criou o pedido
     expect(existsSync(path.join(result.order.folder, "10x15 Brilho", "foto-01 (8 copias).jpg"))).toBe(true);
   });
 });
