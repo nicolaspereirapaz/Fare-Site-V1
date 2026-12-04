@@ -21,6 +21,7 @@ import { orderCode } from "@/lib/orders/orderCode";
 /** Mesma regra do servidor (ORDER_EDITABLE_STATUSES em lib/orders/payments). */
 const ORDER_EDITABLE = ["aguardando_pagamento", "aguardando_arte", "criando_arte", "aguardando_producao", "em_producao", "producao_externa", "aguardando_retirada", "aguardando_feedback"];
 import { DirectOrderFields } from "@/components/staff/DirectOrderFields";
+import { SaleFields } from "@/components/staff/SaleFields";
 import type { ClosingChoice } from "@/components/staff/QuoteClosingFields";
 import { deliveryLabel, EMPTY_PAYMENT_FORM, paidCents, paymentFormError, todayInBrazil, type PaymentForm } from "@/components/staff/paymentFieldsShared";
 import {
@@ -164,11 +165,13 @@ export function CustomerPicker({ onPick, startCreating = false, onCancel }: { on
 /* ------------------------------------------------------------------ editor */
 
 /** initialCustomer: documento novo já com o cliente (ex.: aberto pelo atendimento). */
-export function QuoteEditor({ quoteId, orderId, mode = "quote", initialCustomer = null }: { quoteId?: string; orderId?: string; mode?: "quote" | "order"; initialCustomer?: Customer | null }) {
+export function QuoteEditor({ quoteId, orderId, mode = "quote", initialCustomer = null }: { quoteId?: string; orderId?: string; mode?: "quote" | "order" | "sale"; initialCustomer?: Customer | null }) {
   const router = useRouter();
   /** Editando pedido já criado: pagamento e entrega ficam na página do pedido. */
   const editingOrder = Boolean(orderId);
-  const isOrder = mode === "order" || editingOrder;
+  /** "Nova venda": pedido pago e retirado na hora, cliente opcional, não passa pelo quadro. */
+  const isSale = mode === "sale" && !editingOrder;
+  const isOrder = mode === "order" || isSale || editingOrder;
   const docId = quoteId ?? orderId;
   const [paidOnServer, setPaidOnServer] = useState(0);
   /** Pedido editado: retirada ou entrega (quando o cliente paga o que aumentou). */
@@ -343,12 +346,21 @@ export function QuoteEditor({ quoteId, orderId, mode = "quote", initialCustomer 
   const skipQueued = useCallback(() => queue && openNext(queue.rest, queue.total), [queue, openNext]);
 
   async function submit() {
-    if (isOrder && !editingOrder && (!customer || !paidChosen || paymentFormError(payment, Math.round(totals.total * 100)))) return;
+    if (isOrder && !editingOrder && !isSale && (!customer || !paidChosen || paymentFormError(payment, Math.round(totals.total * 100)))) return;
+    const totalCents = Math.round(totals.total * 100);
+    // Venda na hora: recebe o total hoje e o cliente retira na hora.
+    const saleBody = {
+      ...(customer ? { customerRef: customer.ref } : {}), sale: true, idempotencyKey: idempotencyKey.current, internalNotes: notes, items, discount: discountBody,
+      paymentMethod: payment.paymentMethod, paymentOnPickup: false,
+      payment: { amountCents: totalCents, paidAt: totalCents > 0 ? todayInBrazil() : null },
+      installments: payment.paymentMethod === "cartao_credito" ? Number(payment.installments) : null, dueDate: null,
+      deliveryDate: todayInBrazil(), deliveryMode: "retirada", deliveryTime: null, deliveryAddress: null,
+    };
     const pickup = closingChoice === "pickup";
     const quoteDelivery = isOrder ? {} : { deliveryDate: delivery.date || null, deliveryTime: delivery.date && delivery.time ? delivery.time : null };
     setSaving(true);
     setSaveError(null);
-    const body = docId
+    const body = isSale ? saleBody : docId
       ? { updatedAt: state?.updatedAt, internalNotes: notes, items, discount: discountBody, ...quoteDelivery, ...(needsCustomer && customer ? { customerRef: customer.ref } : {}),
         ...(belowPaid && creditExcess ? { creditExcess: true } : {}) }
       : { customerRef: customer?.ref, idempotencyKey: idempotencyKey.current, internalNotes: notes, items, discount: discountBody, ...quoteDelivery,
@@ -391,8 +403,8 @@ export function QuoteEditor({ quoteId, orderId, mode = "quote", initialCustomer 
   const productLabel = (item: Item) => (item.source === "catalogo" ? products[item.publicId]?.name ?? "Produto" : item.name);
   // Cliente é opcional: sem ele o orçamento fica "Cliente a definir".
   // Valor ainda não escolhido não é erro: o botão só fica bloqueado até escolher.
-  const paymentError = isOrder && !editingOrder && payment.paid.trim() ? paymentFormError(payment, Math.round(totals.total * 100)) : null;
-  const receivedCents = editingOrder ? paidOnServer : paidCents(payment.paid) ?? 0;
+  const paymentError = isOrder && !editingOrder && !isSale && payment.paid.trim() ? paymentFormError(payment, Math.round(totals.total * 100)) : null;
+  const receivedCents = editingOrder ? paidOnServer : isSale ? Math.round(totals.total * 100) : paidCents(payment.paid) ?? 0;
   // Pago todo com crédito: não há o que receber, não precisa escolher quanto pagou.
   const paidChosen = Boolean(payment.paid.trim()) || (totals.credit > 0 && totals.total === 0);
   // Crédito que dá para usar: saldo + o que este pedido já usa (orçamento não gasta saldo).
@@ -401,7 +413,7 @@ export function QuoteEditor({ quoteId, orderId, mode = "quote", initialCustomer 
   const excessCents = editingOrder ? paidOnServer - Math.round(totals.total * 100) : 0;
   const belowPaid = excessCents > 0;
   const canSubmit = editable && items.length > 0 && totals.pending === 0 && !discountError && !saving && (!belowPaid || (creditExcess && Boolean(fixedCustomerRef)))
-    && (!isOrder || editingOrder || (customer && !changingCustomer && paidChosen && !paymentError));
+    && (!isOrder || editingOrder || (isSale ? !changingCustomer : customer && !changingCustomer && paidChosen && !paymentError));
   // Margem sobre o preço de venda (com o crédito, que não reduz o preço).
   const marginPercent = totals.total + totals.credit > 0 ? Math.round((totals.margin / (totals.total + totals.credit)) * 100) : 0;
 
@@ -410,15 +422,15 @@ export function QuoteEditor({ quoteId, orderId, mode = "quote", initialCustomer 
 
   return (
     <main className="qe-page">
-      <div className="qe-crumb"><Link href={isOrder ? "/equipe?aba=pedidos" : "/equipe?aba=orcamentos"}>{isOrder ? "Pedidos" : "Orçamentos"}</Link> / {docId ? <><Link href={editingOrder ? `/equipe/pedidos/${docId}` : `/equipe/orcamentos/${docId}/consulta`}>{editingOrder ? orderCode(docId) : quoteCode(docId)}</Link> / Editar</> : "Novo"}</div>
-      <h1 className="qe-title">{editingOrder ? `Editar pedido ${orderCode(orderId!)}` : isOrder ? "Novo pedido" : quoteId ? `Editar orçamento ${quoteCode(quoteId)}` : "Novo orçamento"}</h1>
+      <div className="qe-crumb"><Link href={isOrder ? "/equipe?aba=pedidos" : "/equipe?aba=orcamentos"}>{isOrder ? "Pedidos" : "Orçamentos"}</Link> / {isSale ? "Nova venda" : docId ? <><Link href={editingOrder ? `/equipe/pedidos/${docId}` : `/equipe/orcamentos/${docId}/consulta`}>{editingOrder ? orderCode(docId) : quoteCode(docId)}</Link> / Editar</> : "Novo"}</div>
+      <h1 className="qe-title">{editingOrder ? `Editar pedido ${orderCode(orderId!)}` : isSale ? "Nova venda" : isOrder ? "Novo pedido" : quoteId ? `Editar orçamento ${quoteCode(quoteId)}` : "Novo orçamento"}</h1>
       {!editable ? <p className="qe-error">{editingOrder ? "Este pedido já foi concluído ou cancelado e não pode mais ser alterado." : "Este orçamento já foi fechado e não pode mais ser alterado."}</p> : null}
       {editingOrder && editable ? <p className="qe-hint">Pagamento e entrega ficam na página do pedido. Aqui você altera itens, desconto e observação.</p> : null}
 
       <div className="qe-layout">
         <div>
           <section className="qe-card">
-            <h2>Cliente{isOrder && !editingOrder ? <span className="qe-optional">obrigatório</span> : !fixedCustomer ? <span className="qe-optional">opcional</span> : null}</h2>
+            <h2>Cliente{isOrder && !editingOrder && !isSale ? <span className="qe-optional">obrigatório</span> : !fixedCustomer ? <span className="qe-optional">opcional</span> : null}</h2>
             {editingCustomer && (fixedCustomerRef || customer) ? (
               <CustomerEdit
                 customerRef={fixedCustomerRef ?? customer!.ref}
@@ -541,7 +553,7 @@ export function QuoteEditor({ quoteId, orderId, mode = "quote", initialCustomer 
             ) : null}
           </section>
 
-          {isOrder && !editingOrder ? <DirectOrderFields choice={closingChoice} onChange={setPayment} onChoice={setPaymentChoice} total={totals.total} value={payment} /> : null}
+          {isSale ? <SaleFields onChange={setPayment} total={totals.total} value={payment} /> : isOrder && !editingOrder ? <DirectOrderFields choice={closingChoice} onChange={setPayment} onChoice={setPaymentChoice} total={totals.total} value={payment} /> : null}
           {/* Link para o cliente mandar as fotos: já no orçamento (as fotos viram itens com o preço da tabela). */}
           {!isOrder || editingOrder ? (
             <section className="qe-card">
@@ -663,7 +675,7 @@ export function QuoteEditor({ quoteId, orderId, mode = "quote", initialCustomer 
           {isOrder ? <>
             <div className="qe-sum-row"><span>Já pago</span><span>{brl(receivedCents / 100)}</span></div>
             <div className="qe-sum-row"><span>Falta pagar</span><span className="qe-payment-debt">{brl(Math.max(0, Math.round(totals.total * 100) - receivedCents) / 100)}</span></div>
-            {editingOrder ? null : <div className="qe-sum-row"><span>Entrega prevista</span><span>{deliveryLabel(payment.deliveryDate, payment.deliveryTime)}</span></div>}
+            {editingOrder || isSale ? null : <div className="qe-sum-row"><span>Entrega prevista</span><span>{deliveryLabel(payment.deliveryDate, payment.deliveryTime)}</span></div>}
           </> : null}
           {totals.pending ? <p className="qe-error">{totals.pending === 1 ? "1 item precisa de correção." : `${totals.pending} itens precisam de correção.`}</p> : null}
 
@@ -685,11 +697,11 @@ export function QuoteEditor({ quoteId, orderId, mode = "quote", initialCustomer 
           {saveError ? <p className="qe-error">{saveError}</p> : null}
           {editable ? (
             <button className="qe-btn qe-btn-primary qe-submit" disabled={!canSubmit} onClick={submit} type="button">
-              {saving ? "Salvando…" : docId ? "Salvar alterações" : isOrder ? "Criar pedido" : "Criar orçamento"}
+              {saving ? "Salvando…" : docId ? "Salvar alterações" : isSale ? "Registrar venda" : isOrder ? "Criar pedido" : "Criar orçamento"}
             </button>
           ) : null}
-          {isOrder && !editingOrder && customer && !paidChosen ? <p className="qe-hint qe-center">Escolha quanto o cliente pagou para criar o pedido.</p> : null}
-          {!fixedCustomer && !customer ? <p className="qe-hint qe-center">{isOrder ? "Selecione o cliente para criar o pedido." : "Sem cliente, fica como “Cliente a definir”. Dá para escolher depois."}</p> : null}
+          {isOrder && !editingOrder && !isSale && customer && !paidChosen ? <p className="qe-hint qe-center">Escolha quanto o cliente pagou para criar o pedido.</p> : null}
+          {!fixedCustomer && !customer ? <p className="qe-hint qe-center">{isSale ? "Sem cliente, a venda fica como “Venda balcão”." : isOrder ? "Selecione o cliente para criar o pedido." : "Sem cliente, fica como “Cliente a definir”. Dá para escolher depois."}</p> : null}
         </aside>
       </div>
 
@@ -724,7 +736,8 @@ export function QuoteEditor({ quoteId, orderId, mode = "quote", initialCustomer 
           code={created.kind === "order" ? orderCode(created.id) : quoteCode(created.id)}
           kind={created.kind}
           onClose={() => {
-            router.push(`/equipe?aba=${created.tab}&novo=${encodeURIComponent(created.id)}`);
+            // Venda não aparece no quadro: volta sem destacar cartão.
+            router.push(isSale ? "/equipe" : `/equipe?aba=${created.tab}&novo=${encodeURIComponent(created.id)}`);
             router.refresh();
           }}
           quoteId={created.id}

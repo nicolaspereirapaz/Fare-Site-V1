@@ -327,6 +327,7 @@ export function BackofficeBoard({ canCancel, initialTab = "pedidos", freshQuoteI
           </button>
         ) : null}
         {tab === "pedidos" ? <Link className="kb-new-quote" href="/equipe/pedidos/novo"><Plus aria-hidden="true" size={16} /> Novo pedido</Link> : null}
+        {tab === "pedidos" ? <Link className="kb-new-quote" href="/equipe/vendas/nova" title="Venda paga e retirada na hora: não entra no quadro"><Plus aria-hidden="true" size={16} /> Nova venda</Link> : null}
         {tab === "orcamentos" ? (
           <Link className="kb-new-quote" href="/equipe/orcamentos/novo">
             <Plus aria-hidden="true" size={16} /> Novo orçamento

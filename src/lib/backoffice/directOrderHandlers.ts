@@ -6,6 +6,10 @@ import { orderCode } from "@/lib/orders/orderCode";
 import { parseDiscount } from "@/lib/quotes/discount";
 import { parseDeliveryAddress } from "@/lib/customers/address";
 import { financialMutationGuard } from "@/lib/backoffice/financialMutationGuard";
+import { NO_CUSTOMER_OWNER } from "@/lib/quotes/quoteCode";
+
+/** Venda na hora sem cliente escolhido fica neste nome. */
+export const SALE_NO_CUSTOMER_NAME = "Venda balcão";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 export function createDirectOrderHandler(deps: QuoteBuilderDeps) {
@@ -20,8 +24,12 @@ export function createDirectOrderHandler(deps: QuoteBuilderDeps) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return json({ error: "INVALID_REQUEST" }, 400);
     const body = raw as Record<string, unknown>;
     if (typeof body.idempotencyKey !== "string" || body.idempotencyKey.length < 8 || body.idempotencyKey.length > 80) return json({ error: "INVALID_REQUEST", message: "Chave do envio inválida." }, 400);
-    if (typeof body.customerRef !== "string" || !body.customerRef) return json({ error: "INVALID_REQUEST", message: "Selecione o cliente." }, 400);
-    const owner = customerSnapshot(deps, body.customerRef);
+    if (body.sale !== undefined && typeof body.sale !== "boolean") return json({ error: "INVALID_REQUEST" }, 400);
+    const sale = body.sale === true;
+    // Venda na hora: cliente opcional. Pedido normal: obrigatório.
+    const semCliente = sale && (body.customerRef === undefined || body.customerRef === null || body.customerRef === "");
+    if (!semCliente && (typeof body.customerRef !== "string" || !body.customerRef)) return json({ error: "INVALID_REQUEST", message: "Selecione o cliente." }, 400);
+    const owner = semCliente ? { ownerId: NO_CUSTOMER_OWNER, customer: { name: SALE_NO_CUSTOMER_NAME } } : customerSnapshot(deps, body.customerRef as string);
     if (!owner) return json({ error: "INVALID_REQUEST", message: "Cliente não encontrado. Escolha de novo." }, 400);
     if (!STAFF_PAYMENT_METHODS.includes(body.paymentMethod as DirectOrderInput["paymentMethod"])) return json({ error: "INVALID_REQUEST", message: "Forma de pagamento inválida." }, 400);
     const receipt = body.payment as Record<string, unknown> | undefined;
@@ -44,6 +52,7 @@ export function createDirectOrderHandler(deps: QuoteBuilderDeps) {
         deliveryTime: (body.deliveryTime ?? null) as string | null,
         deliveryAddress: parseDeliveryAddress(body.deliveryAddress),
         paymentOnPickup: body.paymentOnPickup === true,
+        sale,
       });
       return json({ id: order.id, code: orderCode(order.id), orderStatus: order.status }, 201);
     } catch (error) {

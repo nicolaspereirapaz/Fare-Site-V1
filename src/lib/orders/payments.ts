@@ -22,6 +22,8 @@ export type DirectOrderInput = CreateOrderInput & {
   installments: number | null; dueDate: string | null;
   payment: { amountCents: number; paidAt: string | null };
   paymentOnPickup?: boolean;
+  /** Venda na hora (botão "Nova venda"): paga por completo, já nasce Finalizado e Retirado ("Entregue"), fora do quadro. */
+  sale?: boolean;
 };
 export type OrderPayment = {
   id: string; amountCents: number; paymentMethod: PaymentMethod;
@@ -259,9 +261,12 @@ export function createDirectOrder(db: DatabaseSync, input: DirectOrderInput): Or
     assertCreditAvailable(db, input.userId, Math.round(creditOf(input.discount) * 100));
     // Total zero (tudo pago com crédito): nada a receber, vai direto para a arte.
     const nothingToPay = applyDiscount(Math.round(input.items.reduce((sum, item) => sum + item.unitPrice! * item.quantity, 0) * 100), input.discount ?? null).totalCents === 0;
-    const order = createOrder(db, input, { initialStatus: input.payment.amountCents > 0 || input.paymentOnPickup === true || nothingToPay ? "aguardando_arte" : "aguardando_pagamento" });
+    if (input.sale && (input.paymentOnPickup || input.deliveryMode !== "retirada")) throw new Error("Venda na hora é paga e retirada no balcão.");
+    const initialStatus = input.sale ? "concluido" : input.payment.amountCents > 0 || input.paymentOnPickup === true || nothingToPay ? "aguardando_arte" : "aguardando_pagamento";
+    const order = createOrder(db, input, { initialStatus });
     requireCents(order.totalCents, true);
     if (input.payment.amountCents > order.totalCents!) throw new Error("Pagamento acima do total do pedido.");
+    if (input.sale && input.payment.amountCents !== order.totalCents) throw new Error("Venda na hora: o valor recebido precisa ser o total da venda.");
     const now = new Date().toISOString();
     requireWrite(db.prepare(`INSERT INTO fare_order_finance
       (order_id, actor_id, actor_name, created_at, internal_notes, delivery_date, delivery_mode, installments, due_date, payment_on_pickup, delivery_time)
@@ -274,9 +279,15 @@ export function createDirectOrder(db: DatabaseSync, input: DirectOrderInput): Or
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(randomUUID(), order.id, "initial", input.payment.amountCents,
         input.paymentMethod, input.payment.paidAt, input.actorId, input.actorName, now));
     }
-    requireWrite(db.prepare(`INSERT INTO fare_order_status_history
-      (id, order_id, previous_status, next_status, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
-      .run(randomUUID(), order.id, "aguardando_pagamento", order.status, input.actorId, now));
+    const history = db.prepare(`INSERT INTO fare_order_status_history
+      (id, order_id, previous_status, next_status, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)`);
+    if (input.sale) {
+      // Histórico igual ao de quem finalizou e marcou "Cliente retirou"; 1 ms depois para manter a ordem.
+      requireWrite(history.run(randomUUID(), order.id, "aguardando_pagamento", "aguardando_retirada", input.actorId, now));
+      requireWrite(history.run(randomUUID(), order.id, "aguardando_retirada", "concluido", input.actorId, new Date(Date.parse(now) + 1).toISOString()));
+    } else {
+      requireWrite(history.run(randomUUID(), order.id, "aguardando_pagamento", order.status, input.actorId, now));
+    }
     return order;
   });
 }
