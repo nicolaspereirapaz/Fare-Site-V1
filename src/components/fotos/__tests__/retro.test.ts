@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customSize, layout, listedMatch, minimumIssues, pricing, sizeById, SIZES, summarize, type Photo } from "@/components/fotos/catalog";
+import { customSize, layout, listedMatch, minimumIssues, offered, pricing, sizeById, SIZES, summarize, type Photo } from "@/components/fotos/catalog";
 import { photoFromName, photoItemName } from "@/components/staff/photoItems";
 
 const photo = (sizeId: string, copies = 1): Photo => ({
@@ -109,5 +109,26 @@ describe("profissional: retrô e foto com ímã (tabela de 03/11)", () => {
     expect(photoFromName("Revelação 10 × 15 cm com ímã · papel Fosco")).toEqual({ sizeId: "ima-10x15", paper: "fosco" });
     expect(photoFromName("Ampliação 30 × 45 cm com ímã")).toEqual({ sizeId: "ima-30x45" });
     expect(photoFromName("Foto retrô Instax 5,5 × 8,5 cm com ímã")).toEqual({ sizeId: "ima-instax" });
+  });
+});
+
+describe("Instax 7 × 10 (só equipe)", () => {
+  it("tabela da Instax, em pares, 2 cartões cabem na folha deitada", () => {
+    const size = sizeById("instax-7x10");
+    expect(size).toMatchObject({ label: "Instax 7 × 10 cm", group: "retro", staffOnly: true });
+    expect(pricing("instax-7x10", 4)).toMatchObject({ unit: 3.5, tier: "4 a 10 fotos" });
+    expect(minimumIssues([photo("instax-7x10", 3)])).toEqual(["Instax 7 × 10: escolha um número par de fotos."]);
+    const { card, sheet, slots, window } = size.frame!;
+    for (const slot of slots) expect(slot.left + card.width <= sheet.width && slot.top + card.height <= sheet.height).toBe(true);
+    expect(slots[0].left + card.width).toBeLessThan(slots[1].left);
+    expect(window.left + window.width).toBeLessThan(card.width);
+    expect(photoFromName(photoItemName({ sizeId: "instax-7x10", paper: "fosco" }))).toEqual({ sizeId: "instax-7x10", paper: "fosco" });
+  });
+  it("site só mostra para a equipe ou quando já é o escolhido", () => {
+    const size = sizeById("instax-7x10");
+    expect(offered(size, false)).toBe(false);
+    expect(offered(size, true)).toBe(true);
+    expect(offered(size, false, "instax-7x10")).toBe(true);
+    expect(offered(sizeById("instax"), false)).toBe(true);
   });
 });

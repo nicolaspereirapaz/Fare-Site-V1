@@ -29,6 +29,7 @@ export type Size = {
   real?: PrintSize; // tamanho real impresso pela máquina (Print Size Setup), em cm
   frame?: Frame; // foto retrô: moldura fixa (sem borda nem orientação)
   steps?: { min: number; unit: number }[]; // foto retrô: preço por foto a partir de cada quantidade (a 1ª é o mínimo)
+  staffOnly?: boolean; // só a equipe escolhe (orçamento, pedido e link das fotos aberto pela equipe); o site não mostra
 };
 export const num = (n: number) => String(n).replace(".", ",");
 const cm = (w: number, h: number) => ({ id: `${w}x${h}`, label: `${num(w)} × ${num(h)} cm`, size: { width: w, height: h } });
@@ -89,6 +90,19 @@ export const RETRO_SIZES: Size[] = [
     sheet: SHEET_LANDSCAPE, slots: [{ left: 1.95, top: 0.85 }, { left: 7.75, top: 0.85 }],
   }, [{ min: 2, unit: 4 }, { min: 4, unit: 3.5 }, { min: 12, unit: 3 }, { min: 22, unit: 2.75 }, { min: 32, unit: 2.5 }, { min: 42, unit: 2.25 }, { min: 50, unit: 2 }]),
 ];
+/**
+ * Instax 7 × 10 (04/12): modelo só da equipe, com a tabela da Instax. 2 por folha deitada (7 + 7 cabe nos 15,2).
+ * Janela na mesma proporção da Instax 5,5 × 8,5 (faixa larga embaixo).
+ */
+export const STAFF_RETRO_SIZES: Size[] = [{
+  ...retro("instax-7x10", "Instax", {
+    card: { width: 7, height: 10 }, window: { left: 0.35, top: 0.4, width: 6.3, height: 7.95 },
+    sheet: SHEET_LANDSCAPE, slots: [{ left: 0.4, top: 0.1 }, { left: 7.8, top: 0.1 }],
+  }, RETRO_SIZES[1].steps!),
+  staffOnly: true,
+}];
+/** Tamanho aparece na escolha? Só da equipe: para a equipe, ou quando já é o escolhido (veio do orçamento). */
+export const offered = (size: Size, staff: boolean, current?: SizeId | null) => staff || !size.staffOnly || size.id === current;
 
 // Foto com ímã (todos os clientes, tabela de 01/12): tamanhos próprios dentro de cada tipo, na subtabela "Revelação com ímã",
 // "Ampliação com ímã"… Preço fixo por foto. 5 × 5: mínimo de 6; 5 × 7: mínimo de 4.
@@ -116,6 +130,7 @@ const PRO_IMA_PRICES: Record<string, number> = {
 export const SIZES: Size[] = [
   rev(9, 12, "p", mm(89, 127)), rev(10, 15, "p", mm(102, 152)), rev(13, 18, "m", mm(127, 178)), rev(15, 21, "m", mm(152, 216)),
   ...RETRO_SIZES,
+  ...STAFF_RETRO_SIZES,
   // 20 × 20: não estava na tabela de preços; mesmo valor da 20 × 30.
   amp(20, 20, 11, 10, mm(203, 203)), amp(20, 25, 11, 10, mm(203, 254)), amp(20, 30, 11, 10, mm(203, 305)), amp(21, 30, 12, 11, mm(210, 305)),
   amp(24, 30, 16, 15, mm(240, 305)), amp(30, 30, 24, 23, mm(305, 305)), amp(30, 40, 29, 29, mm(305, 406)), amp(30, 42, 32, 31, mm(305, 420)),

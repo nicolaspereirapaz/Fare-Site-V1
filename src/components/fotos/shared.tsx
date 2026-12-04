@@ -9,7 +9,7 @@ import "./fotos.css";
 import { queueUpload, retryUpload, uploadBlob } from "@/components/fotos/upload";
 import { photoStore, setPhotos } from "@/components/fotos/store";
 import {
-  BIG_BANDS, BIG_MAX, CUSTOM_EXTRA, PAINEL_BANDS, RETRO_SIZES, SIZES, TIERS, bigBand, brl, customSize, groupOf, groupsFor, isListed, layout, listedMatch, num, photoCss, pricing, realLabel, same, sizeById, sizePriceHint, stepLabel,
+  BIG_BANDS, BIG_MAX, CUSTOM_EXTRA, PAINEL_BANDS, RETRO_SIZES, SIZES, offered, TIERS, bigBand, brl, customSize, groupOf, groupsFor, isListed, layout, listedMatch, num, photoCss, pricing, realLabel, same, sizeById, sizePriceHint, stepLabel,
   type FilterId, type Photo, type Size, type SizeGroup, type SizeId,
   PRO_PRICES,
 } from "@/components/fotos/catalog";
@@ -307,8 +307,10 @@ export function PriceTable({ group, counts }: { group: SizeGroup; counts?: Recor
  * Escolha do tamanho: abas por grupo e a lista de tamanhos (sem desenho do formato).
  * "chips" para a tela das fotos; "list" (um por linha, com preço à direita) para o editor.
  */
-export function SizePicker({ value, onChange, layout: kind = "chips", below }: {
+export function SizePicker({ value, onChange, layout: kind = "chips", below, staff = false }: {
   value: SizeId | null; onChange: (id: SizeId) => void; layout?: "chips" | "list";
+  /** Equipe: mostra também os tamanhos só da equipe (Instax 7 × 10). */
+  staff?: boolean;
   /** Conteúdo extra no fim, que acompanha a aba aberta (ex.: papel e tabela de preços). */
   below?: (group: SizeGroup) => ReactNode;
 }) {
@@ -338,7 +340,7 @@ export function SizePicker({ value, onChange, layout: kind = "chips", below }: {
       {group === "grande" ? <CustomSizeForm group={group} key={`${group}-${value ?? ""}`} onPick={onChange} value={value} /> : null}
       <div className="sp-options" role="tabpanel">
         {/* Com ímã: para todos os clientes (preço fixo por foto). */}
-        {[...SIZES.filter((size) => size.group === group), ...(value && !isListed(value) && sizeById(value).group === group ? [sizeById(value)] : [])].map((size) => {
+        {[...SIZES.filter((size) => size.group === group && offered(size, staff, value)), ...(value && !isListed(value) && sizeById(value).group === group ? [sizeById(value)] : [])].map((size) => {
           const hint = pro && PRO_PRICES[size.id] !== undefined ? brl(PRO_PRICES[size.id]) : sizePriceHint(size);
           return (
             <button aria-pressed={value === size.id} className={value === size.id ? "active" : ""} key={size.id} onClick={() => onChange(size.id)} type="button">

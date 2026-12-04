@@ -11,7 +11,7 @@ import { LinkStatus, LinkSummary, type PhotoLinkProps } from "@/components/fotos
 import { PhotoEditor } from "@/components/fotos/PhotoEditor";
 import {
   CopiesInput, PAPERS, PhotoRender, PriceTable, SIZES, SizePicker, groupOf, groupsFor, Steps, addPhotos, brl, deadline, layout, loadDemoPhotos, loadFiles, patchPhoto, photoStore, quality,
-  isListed, minimumIssues, newId, replacePhotoFile, retryUpload, setPhotos, sizeById, summarize, usePhotoState, type Photo, type SizeGroup,
+  isListed, minimumIssues, offered, newId, replacePhotoFile, retryUpload, setPhotos, sizeById, summarize, usePhotoState, type Photo, type SizeGroup,
 } from "@/components/fotos/shared";
 
 /** Etapa 2 do site; com `link`, é a página do link das fotos (orçamento/pedido da equipe). */
@@ -107,6 +107,7 @@ export function Workspace({ link }: { link?: PhotoLinkProps } = {}) {
               {/* Ordem do mais importante para o menos: tamanho, papel e, por último, a tabela de preços. */}
               <p className="fp-all-label">Tamanho</p>
               <SizePicker
+                staff={!!link?.staffUrl}
                 below={(group) => (
                   <>
                     <div className="fp-all-block">
@@ -168,7 +169,7 @@ export function Workspace({ link }: { link?: PhotoLinkProps } = {}) {
                         <select onChange={(e) => patchPhoto(photo.id, { sizeId: e.target.value })} value={photo.sizeId}>
                           {groupsFor(sizeById(photo.sizeId).group).map((group) => (
                             <optgroup key={group.id} label={group.label}>
-                              {[...SIZES.filter((size) => size.group === group.id), ...(isListed(photo.sizeId) || sizeById(photo.sizeId).group !== group.id ? [] : [sizeById(photo.sizeId)])].map((size) => <option key={size.id} value={size.id}>{size.label.replace(" cm", "")}</option>)}
+                              {[...SIZES.filter((size) => size.group === group.id && offered(size, !!link?.staffUrl, photo.sizeId)), ...(isListed(photo.sizeId) || sizeById(photo.sizeId).group !== group.id ? [] : [sizeById(photo.sizeId)])].map((size) => <option key={size.id} value={size.id}>{size.label.replace(" cm", "")}</option>)}
                             </optgroup>
                           ))}
                         </select>
@@ -212,7 +213,7 @@ export function Workspace({ link }: { link?: PhotoLinkProps } = {}) {
       </div>
 
       {editing !== null && photos[editing] ? (
-        <PhotoEditor index={editing} onClose={() => setEditing(null)} onNavigate={setEditing} photos={photos} />
+        <PhotoEditor index={editing} staff={!!link?.staffUrl} onClose={() => setEditing(null)} onNavigate={setEditing} photos={photos} />
       ) : null}
     </section>
   );

@@ -33,8 +33,10 @@ const APPLY: Record<Tool, { fields: (keyof Photo)[]; label: string }> = {
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 type History = { undo: Photo[]; redo: Photo[] };
 
-export function PhotoEditor({ photos, index, onNavigate, onClose }: {
+export function PhotoEditor({ photos, index, onNavigate, onClose, staff = false }: {
   photos: Photo[]; index: number; onNavigate: (index: number) => void; onClose: () => void;
+  /** Link aberto pela equipe: tamanhos só da equipe aparecem. */
+  staff?: boolean;
 }) {
   const photo = photos[index];
   const [tool, setTool] = useState<Tool>("cortar");
@@ -249,7 +251,7 @@ export function PhotoEditor({ photos, index, onNavigate, onClose }: {
             {tool === "filtros" ? <FilterPanel edit={edit} live={live} photo={photo} /> : null}
             {tool === "ajustes" ? <AdjustPanel edit={edit} live={live} photo={photo} /> : null}
             {tool === "borda" ? <BorderPanel edit={edit} key={photo.id} live={live} photo={photo} /> : null}
-            {tool === "tamanho" ? <SizePanel edit={edit} photo={photo} /> : null}
+            {tool === "tamanho" ? <SizePanel edit={edit} photo={photo} staff={staff} /> : null}
           </div>
           {photos.length > 1 ? (
             <button className={`ce-apply${applied === tool ? " done" : ""}`} onClick={applyAll} type="button">
@@ -523,11 +525,11 @@ function BorderPanel({ photo, edit, live }: PanelProps) {
   );
 }
 
-function SizePanel({ photo, edit }: Omit<PanelProps, "live">) {
+function SizePanel({ photo, edit, staff }: Omit<PanelProps, "live"> & { staff: boolean }) {
   return (
     <>
       <Group title="Tamanho da foto">
-        <SizePicker layout="list" onChange={(id) => edit({ sizeId: id })} value={photo.sizeId} />
+        <SizePicker layout="list" onChange={(id) => edit({ sizeId: id })} staff={staff} value={photo.sizeId} />
       </Group>
       <Group title="Papel">
         <div className="ce-seg">
