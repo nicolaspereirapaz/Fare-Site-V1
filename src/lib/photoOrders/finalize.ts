@@ -54,11 +54,13 @@ const clamp = (value: unknown, min: number, max: number, fallback: number) => {
 };
 
 /** Confere as fotos que vieram do navegador (tamanho, papel, cópias e ajustes); preço é sempre recalculado aqui. */
-export function validatePhotos(input: unknown) {
+/** `allowFree`: medida e preço livres só valem para a equipe (ou se já estavam no pedido); o cliente não escolhe o próprio preço. */
+export function validatePhotos(input: unknown, allowFree: (sizeId: string) => boolean = () => false) {
   if (!Array.isArray(input) || !input.length) throw new PhotoOrderError("O pedido não tem fotos.");
   if (input.length > 2000) throw new PhotoOrderError("Muitas fotos num pedido só.");
   return (input as PhotoOrderInput["photos"]).map((photo) => {
     if (sizeById(photo.sizeId).id !== photo.sizeId) throw new PhotoOrderError("Tamanho de foto inválido.");
+    if (sizeById(photo.sizeId).free && !allowFree(photo.sizeId)) throw new PhotoOrderError("Medida e preço livres: só a equipe pode escolher.");
     return {
       uploadId: String(photo.uploadId),
       sizeId: photo.sizeId,

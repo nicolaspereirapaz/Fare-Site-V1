@@ -1,4 +1,4 @@
-import { customSize, groupOf, num, paperLabel, pricing, SIZE_GROUPS, SIZES, sizeById, type Paper, type SizeGroup } from "@/components/fotos/catalog";
+import { customSize, freeSize, groupOf, num, paperLabel, pricing, SIZE_GROUPS, SIZES, sizeById, type Paper, type SizeGroup } from "@/components/fotos/catalog";
 
 /*
  * Foto no orçamento/pedido da equipe: entra como item fora do catálogo com nome padrão
@@ -15,6 +15,8 @@ export const photoItemName = ({ sizeId, paper }: PhotoChoice) => {
 };
 
 const NAME = /^(.+) ([\d,]+) × ([\d,]+) cm(?: · papel (Brilho|Fosco))?$/;
+const FREE = /^.+ ([\d,]+) × ([\d,]+) cm \(livre R\$ (\d+,\d{2})\)(?: · papel (Brilho|Fosco))?$/;
+const decimal = (text: string) => Number(text.replace(",", "."));
 
 export function photoFromName(name: string): PhotoChoice | null {
   // Tamanho da lista pelo nome exato (inclui "Foto retrô Polaroid 9 × 11 cm", que tem palavra antes da medida).
@@ -23,6 +25,13 @@ export function photoFromName(name: string): PhotoChoice | null {
   if (listed) {
     const choice: PhotoChoice = { sizeId: listed.id, ...(paperText ? { paper: paperText === "Fosco" ? "fosco" as const : "brilho" as const } : {}) };
     return photoItemName(choice) === name ? choice : null;
+  }
+  // Medida e preço livres (equipe): o preço faz parte do nome.
+  const free = FREE.exec(name);
+  if (free) {
+    const size = freeSize(decimal(free[1]), decimal(free[2]), decimal(free[3]));
+    const choice: PhotoChoice | null = size && { sizeId: size.id, ...(free[4] ? { paper: free[4] === "Fosco" ? "fosco" as const : "brilho" as const } : {}) };
+    return choice && photoItemName(choice) === name ? choice : null;
   }
   const match = NAME.exec(name);
   const group = match && SIZE_GROUPS.find((entry) => entry.item === match[1]);

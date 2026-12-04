@@ -1,6 +1,7 @@
 import { database } from "@/lib/auth";
 import { PhotoOrderError } from "@/lib/photoOrders/finalize";
 import { photoLinkView, submitPhotoLink } from "@/lib/photoLinks/links";
+import { getStaffSession } from "@/lib/staff/server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,7 +16,8 @@ export async function GET(_request: Request, context: Context) {
 export async function POST(request: Request, context: Context) {
   try {
     const body = (await request.json()) as { photos?: unknown };
-    const result = await submitPhotoLink(database, (await context.params).token, body.photos);
+    const staff = Boolean(await getStaffSession(request.headers));
+    const result = await submitPhotoLink(database, (await context.params).token, body.photos, staff);
     return Response.json({ code: result.code, totalCents: result.totalCents });
   } catch (error) {
     if (error instanceof PhotoOrderError) return Response.json({ error: error.message }, { status: 400 });

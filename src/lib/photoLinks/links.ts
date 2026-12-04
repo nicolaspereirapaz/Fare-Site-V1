@@ -269,7 +269,7 @@ export async function reopenPhotoLink(database: DatabaseSync, token: string) {
     const raw = { landscape: upload.width > upload.height, ...entry.edits, uploadId: upload.id };
     let edits: ReturnType<typeof validatePhotos>[number];
     try {
-      [edits] = validatePhotos([raw]);
+      [edits] = validatePhotos([raw], () => true); // já foi aceito no envio anterior
     } catch {
       [edits] = validatePhotos([{ ...raw, sizeId: "10x15" }]);
     }
@@ -280,14 +280,17 @@ export async function reopenPhotoLink(database: DatabaseSync, token: string) {
   return { photos: reopened, missing: entries.length - reopened.length, restoredEdits: Boolean(previous.photos?.length) };
 }
 
-export async function submitPhotoLink(database: DatabaseSync, token: string, rawPhotos: unknown) {
+/** `staff`: quem envia está logado na equipe (pode usar medida e preço livres). */
+export async function submitPhotoLink(database: DatabaseSync, token: string, rawPhotos: unknown, staff = false) {
   const link = findLink(database, token);
   const doc = link && loadDocument(database, link);
   if (!link || !doc) throw new PhotoOrderError("Link não encontrado. Peça um novo à loja.");
   if (!doc.editable) throw new PhotoOrderError(lockedMessage(doc));
   // Já enviou antes: o reenvio substitui aquele envio (mesma pasta e mesmo código).
   const previous = previousOf(database, link);
-  const photos = validatePhotos(rawPhotos);
+  // Cliente reenviando: mantém as medidas livres que a equipe já pôs no documento, mas não cria outras.
+  const kept = new Set(doc.items.map((item) => photoOf(item)?.sizeId));
+  const photos = validatePhotos(rawPhotos, (sizeId) => staff || kept.has(sizeId));
   const pro = isProfessional(database, doc.userId);
   const { uploads, summary } = await readPhotos(photos, pro);
   const special = specialPrices(doc.items, pro);

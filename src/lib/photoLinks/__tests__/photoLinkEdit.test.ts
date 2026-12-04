@@ -148,6 +148,24 @@ describe("link das fotos: alterar depois de enviar", () => {
     expect(linkRow(database, token).photo_order_id).toBe(first.photoOrder.id);
   });
 
+  it("medida e preço livres: só a equipe cria; o cliente reenvia a que já está no pedido, mas não inventa outra", async () => {
+    const order = createOrder(database, {
+      userId: "cliente-l", idempotencyKey: "o-livre", customer: { name: "Laura Dias", phone: "(11) 94444-1111" }, paymentMethod: "pix",
+      items: [item("f", "Revelação 10 × 15 cm", 2, 3.5)],
+    });
+    const token = createPhotoLink(database, "order", order.id, "Equipe");
+    const photo = { ...edits, uploadId: await upload("livre.jpg"), sizeId: "livre-18x24-1250", paper: "brilho", copies: 2 };
+    await expect(submitPhotoLink(database, token, [photo])).rejects.toThrow(/só a equipe/);
+    await submitPhotoLink(database, token, [photo], true);
+    expect(findOrderById(database, order.id)!.items).toEqual([expect.objectContaining({ productName: "Ampliação 18 × 24 cm (livre R$ 12,50) · papel Brilho", quantity: 2, unitPrice: 12.5 })]);
+    const reopened = await reopenPhotoLink(database, token);
+    expect(reopened.photos[0].sizeId).toBe("livre-18x24-1250");
+    await submitPhotoLink(database, token, [{ ...reopened.photos[0], copies: 3 }]);
+    expect(findOrderById(database, order.id)!.items).toEqual([expect.objectContaining({ quantity: 3, unitPrice: 12.5 })]);
+    const again = await reopenPhotoLink(database, token);
+    await expect(submitPhotoLink(database, token, [{ ...again.photos[0], sizeId: "livre-18x24-1" }])).rejects.toThrow(/só a equipe/);
+  });
+
   it("pedido: altera até Criando arte; em Aguardando produção trava (ver, reabrir e enviar)", async () => {
     const order = createOrder(database, {
       userId: "cliente-g", idempotencyKey: "o-trava", customer: { name: "Davi Souza", phone: "(11) 95555-4444" }, paymentMethod: "pix",

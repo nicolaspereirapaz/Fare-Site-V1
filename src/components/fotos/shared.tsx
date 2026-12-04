@@ -9,7 +9,7 @@ import "./fotos.css";
 import { queueUpload, retryUpload, uploadBlob } from "@/components/fotos/upload";
 import { photoStore, setPhotos } from "@/components/fotos/store";
 import {
-  BIG_BANDS, BIG_MAX, CUSTOM_EXTRA, PAINEL_BANDS, RETRO_SIZES, SIZES, offered, TIERS, bigBand, brl, customSize, groupOf, groupsFor, isListed, layout, listedMatch, num, photoCss, pricing, realLabel, same, sizeById, sizePriceHint, stepLabel,
+  BIG_BANDS, BIG_MAX, CUSTOM_EXTRA, freeSize, PAINEL_BANDS, RETRO_SIZES, SIZES, offered, TIERS, bigBand, brl, customSize, groupOf, groupsFor, isListed, layout, listedMatch, num, photoCss, pricing, realLabel, same, sizeById, sizePriceHint, stepLabel,
   type FilterId, type Photo, type Size, type SizeGroup, type SizeId,
   PRO_PRICES,
 } from "@/components/fotos/catalog";
@@ -344,7 +344,7 @@ export function SizePicker({ value, onChange, layout: kind = "chips", below, sta
           const hint = pro && PRO_PRICES[size.id] !== undefined ? brl(PRO_PRICES[size.id]) : sizePriceHint(size);
           return (
             <button aria-pressed={value === size.id} className={value === size.id ? "active" : ""} key={size.id} onClick={() => onChange(size.id)} type="button">
-              <span>{kind === "list" ? size.label : size.label.replace(" cm", "")}{size.custom ? <em className="sp-custom-tag">seu tamanho</em> : null}</span>
+              <span>{kind === "list" ? size.label : size.label.replace(" cm", "")}{size.custom ? <em className="sp-custom-tag">seu tamanho</em> : null}{size.free ? <em className="sp-custom-tag">equipe</em> : null}</span>
               {hint ? <small>{hint}</small> : null}
             </button>
           );
@@ -359,6 +359,7 @@ export function SizePicker({ value, onChange, layout: kind = "chips", below, sta
       {typed && !customOpen && !(value && sizeById(value).custom && sizeById(value).group === group) ? (
         <button className="sp-custom-toggle" onClick={() => setCustomOpen(true)} type="button">+ Digitar outro tamanho</button>
       ) : null}
+      {staff && group !== "painel" ? <FreeSizeForm key={value ?? ""} onPick={onChange} value={value} /> : null}
       <p className="sp-note">{(pro && groupOf(group).proNote) || groupOf(group).note}</p>
       {below?.(group)}
     </div>
@@ -417,6 +418,39 @@ export function CustomSizeForm({ group, value, onPick }: { group: SizeGroup; val
         <button disabled={!pick || !!chosen} type="submit">{chosen ? "Escolhido" : "Usar"}</button>
       </div>
       {message ? <p className={`sp-custom-msg ${message.tone}`}>{message.text}</p> : null}
+    </form>
+  );
+}
+
+/** Equipe: medida e preço livres por foto (sem tabela). Fica recolhido até clicar. */
+function FreeSizeForm({ value, onPick }: { value: SizeId | null; onPick: (id: SizeId) => void }) {
+  const current = value ? sizeById(value) : null;
+  const initial = current?.free ? current : null;
+  const [open, setOpen] = useState(Boolean(initial));
+  const [w, setW] = useState(initial ? num(initial.size.width) : "");
+  const [h, setH] = useState(initial ? num(initial.size.height) : "");
+  const [p, setP] = useState(initial ? initial.price!.toFixed(2).replace(".", ",") : "");
+  // "12,50", "1.234,50" ou "12.50".
+  const parse = (text: string) => Number(text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text);
+  const size = w && h && p ? freeSize(Math.round(parse(w) * 10) / 10, Math.round(parse(h) * 10) / 10, parse(p)) : null;
+  const chosen = size && value === size.id;
+  if (!open) return <button className="sp-custom-toggle" onClick={() => setOpen(true)} type="button">+ Medida e preço livres (equipe)</button>;
+  return (
+    <form className="sp-custom" onSubmit={(event) => { event.preventDefault(); if (size) onPick(size.id); }}>
+      <p className="sp-custom-title">Medida e preço livres (só a equipe vê)</p>
+      <div className="sp-custom-row">
+        <input aria-label="Largura em cm" inputMode="decimal" onChange={(e) => setW(e.target.value)} placeholder="Largura" value={w} />
+        <span aria-hidden="true">×</span>
+        <input aria-label="Altura em cm" inputMode="decimal" onChange={(e) => setH(e.target.value)} placeholder="Altura" value={h} />
+        <span className="sp-custom-unit">cm</span>
+      </div>
+      <div className="sp-custom-row">
+        <span className="sp-custom-unit">R$</span>
+        <input aria-label="Preço por foto em reais" inputMode="decimal" onChange={(e) => setP(e.target.value)} placeholder="Preço por foto" value={p} />
+        <button disabled={!size || !!chosen} type="submit">{chosen ? "Escolhido" : "Usar"}</button>
+      </div>
+      {w && h && p && !size ? <p className="sp-custom-msg warn">Medida de 1 cm até {BIG_MAX.short} × {BIG_MAX.long} cm e preço maior que zero.</p> : null}
+      {size ? <p className="sp-custom-msg ok">{groupOf(size.group).item} {size.label.replace(" cm", "")}: {brl(size.price!)} cada foto.</p> : null}
     </form>
   );
 }

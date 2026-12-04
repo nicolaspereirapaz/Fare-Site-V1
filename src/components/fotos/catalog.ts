@@ -29,6 +29,7 @@ export type Size = {
   real?: PrintSize; // tamanho real impresso pela máquina (Print Size Setup), em cm
   frame?: Frame; // foto retrô: moldura fixa (sem borda nem orientação)
   steps?: { min: number; unit: number }[]; // foto retrô: preço por foto a partir de cada quantidade (a 1ª é o mínimo)
+  free?: boolean; // medida e preço livres digitados pela equipe (o preço vai no id: livre-18x24-1250)
   staffOnly?: boolean; // só a equipe escolhe (orçamento, pedido e link das fotos aberto pela equipe); o site não mostra
 };
 export const num = (n: number) => String(n).replace(".", ",");
@@ -161,6 +162,21 @@ export function listedMatch(group: SizeGroup, w: number, h: number) {
   const long = Math.max(w, h);
   return SIZES.find((size) => size.group === group && !size.magnet && measures(size).some((m) => same(m.width, short) && same(m.height, long))) ?? null;
 }
+/**
+ * Medida e preço livres (só a equipe, no editor): qualquer medida até 60 × 250 cm e o preço por foto digitado,
+ * sem tabela nem acréscimo. O grupo (prazo, documento) sai da medida: cabe na revelação, na ampliação ou é grande formato.
+ */
+export function freeSize(w: number, h: number, price: number): Size | null {
+  const short = Math.round(Math.min(w, h) * 10) / 10;
+  const long = Math.round(Math.max(w, h) * 10) / 10;
+  const cents = Math.round(price * 100);
+  if (!(short >= 1) || short > BIG_MAX.short || long > BIG_MAX.long || !(cents >= 1) || cents > 1_000_000) return null;
+  const group = (["revelacao", "ampliacao"] as const).find((item) => SIZES.some((size) => size.group === item && !size.magnet && fits(size, short, long))) ?? "grande";
+  return {
+    ...cm(short, long), id: `livre-${short}x${long}-${cents}`, label: `${num(short)} × ${num(long)} cm (livre R$ ${(cents / 100).toFixed(2).replace(".", ",")})`,
+    group, price: cents / 100, free: true, staffOnly: true,
+  };
+}
 /** Monta o tamanho digitado; null quando não dá para cobrar (grande demais para o grupo ou sob consulta). */
 export function customSize(group: SizeGroup, w: number, h: number): Size | null {
   const short = Math.min(w, h);
@@ -183,6 +199,11 @@ export function customSize(group: SizeGroup, w: number, h: number): Size | null 
 export function sizeById(id: SizeId): Size {
   const listed = SIZES.find((item) => item.id === id);
   if (listed) return listed;
+  const free = /^livre-([\d.]+)x([\d.]+)-(\d+)$/.exec(id);
+  if (free) {
+    const size = freeSize(Number(free[1]), Number(free[2]), Number(free[3]) / 100);
+    if (size?.id === id) return size;
+  }
   const match = /^(rev|amp|big)-([\d.]+)x([\d.]+)$/.exec(id);
   const group = (Object.keys(PREFIX) as SizeGroup[]).find((key) => PREFIX[key] === match?.[1]);
   return (match && group && customSize(group, Number(match[2]), Number(match[3]))) || SIZES[1];
