@@ -49,7 +49,7 @@ describe("aviso de pedido pronto no WhatsApp", () => {
       "Valor a pagar na retirada: R$ 13,00.",
       "Para retirar, é só informar o número do pedido (0001) no balcão.",
       "📍 Rua do Rosário, 68, Centro, Jundiaí/SP",
-      "🕘 Seg a sex 9h às 18h, sáb 9h às 13h",
+      "🕘 Seg a sex 9h às 20h, sáb 9h às 16h",
     ].join("\n"));
   });
 

@@ -845,7 +845,7 @@ export function moveConversation(db: DatabaseSync, id: string, target: Conversat
 
 const DEFAULT_QUICK_REPLIES: Array<Pick<QuickReply, "shortcut" | "title" | "body">> = [
   { shortcut: "ola", title: "Saudação", body: "Olá! Aqui é da Fare Foto. Como posso te ajudar?" },
-  { shortcut: "horario", title: "Horário da loja", body: "Nosso horário é de segunda a sexta, das 9h às 18h, e aos sábados, das 9h às 13h. Fechamos aos domingos e feriados." },
+  { shortcut: "horario", title: "Horário da loja", body: "Nosso horário é de segunda a sexta, das 9h às 20h, e aos sábados, das 9h às 16h. Fechamos aos domingos e feriados." },
   { shortcut: "endereco", title: "Endereço", body: "Estamos na Rua do Rosário, 68, Centro, Jundiaí/SP." },
   { shortcut: "3x4", title: "Foto 3x4", body: "A foto 3x4 sai em pacote de 6 fotos por R$ 30,00. Fazemos na hora, sem agendamento, durante o horário da loja." },
   {
@@ -860,7 +860,7 @@ const DEFAULT_QUICK_REPLIES: Array<Pick<QuickReply, "shortcut" | "title" | "body
   },
   { shortcut: "brindes", title: "Orçamento de brindes", body: "Para montar seu orçamento de brindes, me conta: qual produto, a quantidade, para quando precisa e se já tem o logo?" },
   { shortcut: "grafica", title: "Orçamento de gráfica", body: "Para orçar seu impresso, preciso de: quantidade, medidas, data desejada e se você já tem a arte pronta." },
-  { shortcut: "pronto", title: "Pedido pronto", body: "Seu pedido está pronto para retirada! Estamos na Rua do Rosário, 68, Centro, Jundiaí/SP — seg. a sex. das 9h às 18h e sáb. das 9h às 13h." },
+  { shortcut: "pronto", title: "Pedido pronto", body: "Seu pedido está pronto para retirada! Estamos na Rua do Rosário, 68, Centro, Jundiaí/SP — seg. a sex. das 9h às 20h e sáb. das 9h às 16h." },
   { shortcut: "obrigado", title: "Agradecimento", body: "Obrigado pelo contato! Qualquer coisa, é só chamar por aqui." },
 ];
 

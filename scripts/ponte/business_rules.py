@@ -43,7 +43,7 @@ def shop_status(now: datetime, holidays: set[str], covered_years: set[int]) -> d
         return {'state': 'closed', 'reason': 'holiday', 'local_time': local.isoformat()}
     if weekday == 6:
         return {'state': 'closed', 'reason': 'sunday', 'local_time': local.isoformat()}
-    closing = 13 * 60 if weekday == 5 else 18 * 60
+    closing = 16 * 60 if weekday == 5 else 20 * 60
     if not (9 * 60 <= minute < closing):
         return {'state': 'closed', 'reason': 'outside_hours', 'local_time': local.isoformat()}
     if local.year not in covered_years:

@@ -48,7 +48,7 @@ const ANSWERS: Record<Exclude<Intent, null | "vendedor" | "saudacao" | "site_dif
   pedido_site: SITE_ORDER_REPLY,
   "3x4": "A foto 3x4 sai em pacote de 6 fotos por R$ 30,00.",
   documentos: "Fazemos sim! Qual o tamanho da foto que você precisa?",
-  horario: "A loja abre de segunda a sexta, das 9h às 18h, e aos sábados, das 9h às 13h. Fechamos aos domingos e feriados. Por aqui eu atendo 24h.",
+  horario: "A loja abre de segunda a sexta, das 9h às 20h, e aos sábados, das 9h às 16h. Fechamos aos domingos e feriados. Por aqui eu atendo 24h.",
   endereco: "Estamos na Rua do Rosário, 68, Centro, Jundiaí/SP.",
   revelacao: "Revelamos sim! Qual o tamanho das fotos?",
   brindes: "Legal! Para o orçamento de brindes, me conta: qual produto, a quantidade, para quando precisa e se já tem o logo?",

@@ -16,7 +16,7 @@ import { findOrderById, runOrderMigrations, type Order } from "@/lib/orders/repo
 export type PickupNotice = { state: "enviando" | "enviado" | "falhou" | "pulado"; detail: string | null; at: string };
 
 const LOJA_ENDERECO = "Rua do Rosário, 68, Centro, Jundiaí/SP";
-const LOJA_HORARIO = "Seg a sex 9h às 18h, sáb 9h às 13h";
+const LOJA_HORARIO = "Seg a sex 9h às 20h, sáb 9h às 16h";
 const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\s/g, " ");
 
 export function pickupNoticeText(order: Pick<Order, "id" | "customer" | "items">, finance: OrderFinance | null): string {
