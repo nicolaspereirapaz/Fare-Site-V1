@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Search, Trash2, Upload } from "lucide-react";
+import { Plus, Search, Trash2, Upload, X } from "lucide-react";
 import { PRODUCT_CATEGORIES } from "@/lib/productCategories";
 import { brl, cleanMoney, moneyInput } from "@/components/staff/quoteEditorShared";
 import type { StoreProduct, StoreProductInput } from "@/lib/storeProducts";
@@ -13,11 +13,12 @@ import type { StoreProduct, StoreProductInput } from "@/lib/storeProducts";
 
 type VariantForm = { key: number; label: string; price: string; cost: string; stock: string; imageUrl: string; sku: string };
 /** Códigos (Fare, fornecedor, SKU da cor) vêm do catálogo ao copiar; a tela só mostra e devolve ao salvar. */
-type Form = Pick<StoreProductInput, "fareCode" | "supplier" | "supplierCode" | "tags"> & { id: number | null; name: string; category: string; imageUrl: string; description: string; catalogId: string; variants: VariantForm[] };
+type Form = Pick<StoreProductInput, "fareCode" | "supplier" | "supplierCode" | "tags"> & { id: number | null; name: string; category: string; imageUrl: string; gallery: string[]; description: string; catalogId: string; variants: VariantForm[] };
 
 let nextKey = 1;
 const emptyVariant = (): VariantForm => ({ key: nextKey++, label: "Única", price: "", cost: "", stock: "0", imageUrl: "", sku: "" });
-const EMPTY: Form = { id: null, name: "", category: "", imageUrl: "", description: "", catalogId: "", fareCode: "", supplier: "", supplierCode: "", tags: [], variants: [] };
+const EMPTY: Form = { id: null, name: "", category: "", imageUrl: "", gallery: [], description: "", catalogId: "", fareCode: "", supplier: "", supplierCode: "", tags: [], variants: [] };
+const MAX_GALLERY = 12;
 const SUPPLIER_NAMES: Record<string, string> = { xbz: "XBZ", spot: "Spot", asia: "Asia Import" };
 /** "X13045 · XBZ 19104"; vazio = cadastrado do zero. */
 const codesLabel = (product: Pick<StoreProductInput, "fareCode" | "supplier" | "supplierCode">) =>
@@ -29,6 +30,7 @@ function toForm(product: StoreProductInput & { id?: number }): Form {
     name: product.name,
     category: product.category,
     imageUrl: product.imageUrl,
+    gallery: product.gallery,
     description: product.description,
     catalogId: product.catalogId,
     fareCode: product.fareCode,
@@ -102,7 +104,8 @@ export function StoreProducts({ initial }: { initial: StoreProduct[] }) {
     }
   }
 
-  async function uploadPhoto(file: File) {
+  /** extra: vai para as fotos extras (galeria); senão troca a foto principal. */
+  async function uploadPhoto(file: File, extra = false) {
     setBusy(true);
     setError(null);
     const body = new FormData();
@@ -111,7 +114,9 @@ export function StoreProducts({ initial }: { initial: StoreProduct[] }) {
       const response = await fetch("/api/backoffice/mockups", { method: "POST", body });
       const data = (await response.json().catch(() => ({}))) as { mockupUrl?: string; message?: string };
       if (!response.ok || !data.mockupUrl) throw new Error(data.message ?? "Não foi possível enviar a foto.");
-      change({ imageUrl: data.mockupUrl });
+      const url = data.mockupUrl;
+      if (extra) setForm((current) => (current && !current.gallery.includes(url) ? { ...current, gallery: [...current.gallery, url] } : current));
+      else change({ imageUrl: url });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Erro inesperado.");
     } finally {
@@ -189,6 +194,27 @@ export function StoreProducts({ initial }: { initial: StoreProduct[] }) {
             </label>
           </div>
         </div>
+
+        <h3 className="sp-sub">Fotos extras</h3>
+        <ul className="sp-gallery" aria-label="Fotos extras do produto">
+          {form.gallery.map((url, index) => (
+            <li key={url}>
+              <span className="qe-thumb">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img alt={`Foto extra ${index + 1}`} src={url} />
+              </span>
+              <button aria-label={`Remover foto extra ${index + 1}`} className="sp-gallery-rm" onClick={() => change({ gallery: form.gallery.filter((entry) => entry !== url) })} type="button"><X size={14} /></button>
+            </li>
+          ))}
+          {form.gallery.length < MAX_GALLERY ? (
+            <li>
+              <label className="qe-btn qe-btn-secondary sp-upload">
+                <Plus aria-hidden="true" size={15} /> Adicionar foto
+                <input accept="image/*" className="sp-file" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPhoto(file, true); event.target.value = ""; }} type="file" />
+              </label>
+            </li>
+          ) : null}
+        </ul>
 
         <h3 className="sp-sub">Cores, preço e estoque</h3>
         <div className="sp-variants" role="table" aria-label="Cores do produto">

@@ -20,6 +20,8 @@ export type BuilderProduct = {
   name: string;
   category: string;
   imageUrl: string;
+  /** Loja: fotos extras do cadastro (janela de detalhes). */
+  gallery?: string[];
   /** Descrição do fornecedor (janela de detalhes da busca da equipe). */
   description?: string;
   fareCode: string;

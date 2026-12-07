@@ -86,6 +86,7 @@ export function toEditorProduct(product: BuilderProduct) {
     name: formatProductName(product.name),
     category: product.category,
     imageUrl: product.imageUrl,
+    ...(product.gallery?.length ? { gallery: product.gallery } : {}),
     description: product.description ?? "",
     fareCode: product.fareCode,
     /** Código do fornecedor com o nome (só a equipe vê). */

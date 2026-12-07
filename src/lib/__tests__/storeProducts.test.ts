@@ -16,7 +16,7 @@ describe("produtos da Loja", () => {
 
   it("valida o cadastro: preço com vírgula, custo opcional, estoque inteiro, foto só mockup ou https", () => {
     expect(parseStoreProduct({ ...valid, imageUrl: "javascript:alert(1)" })).toEqual({
-      name: "Garrafa Térmica 500ml", category: "Garrafas e Squeezes", imageUrl: "", description: "", catalogId: "", fareCode: "", supplier: "", supplierCode: "", tags: [],
+      name: "Garrafa Térmica 500ml", category: "Garrafas e Squeezes", imageUrl: "", gallery: [], description: "", catalogId: "", fareCode: "", supplier: "", supplierCode: "", tags: [],
       variants: [{ label: "Preto", price: 39.9, cost: 18.5, stock: 12, imageUrl: "", sku: "" }],
     });
     expect(parseStoreProduct({ ...valid, variants: [{ label: "", price: "1.234,50", cost: "", stock: 0, imageUrl: "https://cdn/x.jpg" }] }).variants)
@@ -44,5 +44,17 @@ describe("produtos da Loja", () => {
     expect(saveStoreProduct(db, 99, parseStoreProduct(valid), "Ana")).toBeNull();
     expect(deleteStoreProduct(db, 1)).toBe(true);
     expect(getStoreProduct(db, 1)).toBeNull();
+  });
+
+  it("fotos extras: só mockup ou https, sem repetir; tabela antiga ganha a coluna", () => {
+    expect(parseStoreProduct({ ...valid, gallery: ["https://cdn/a.jpg", "javascript:x", "https://cdn/a.jpg", "https://cdn/b.jpg"] }).gallery)
+      .toEqual(["https://cdn/a.jpg", "https://cdn/b.jpg"]);
+    const db = new DatabaseSync(":memory:");
+    db.exec(`CREATE TABLE fare_store_products (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL, image_url TEXT NOT NULL,
+      description TEXT NOT NULL, catalog_id TEXT NOT NULL, variants TEXT NOT NULL, updated_by TEXT NOT NULL, updated_at TEXT NOT NULL,
+      fare_code TEXT NOT NULL DEFAULT '', supplier TEXT NOT NULL DEFAULT '', supplier_code TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]')`);
+    db.prepare("INSERT INTO fare_store_products (name, category, image_url, description, catalog_id, variants, updated_by, updated_at) VALUES ('Antigo', '', '', '', '', '[]', 'x', 'x')").run();
+    expect(getStoreProduct(db, 1)?.gallery).toEqual([]);
+    expect(saveStoreProduct(db, 1, parseStoreProduct({ ...valid, gallery: ["https://cdn/b.jpg"] }), "Bia")?.gallery).toEqual(["https://cdn/b.jpg"]);
   });
 });

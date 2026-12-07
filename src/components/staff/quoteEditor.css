@@ -376,6 +376,11 @@
 /* Moldura cinza de cantos arredondados; o branco da foto do fornecedor some nela (multiply). */
 .qe-pk-det-frame { position: relative; display: grid; place-items: center; height: 100%; border-radius: 16px; background: #f2f2f3; overflow: hidden; color: var(--qe-faint); }
 .qe-pk-det-frame img { position: absolute; inset: 28px; width: calc(100% - 56px); height: calc(100% - 56px); object-fit: contain; mix-blend-mode: multiply; }
+.qe-pk-det-frame.has-thumbs > img { height: calc(100% - 124px); }
+.qe-pk-det-thumbs { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: 8px; padding: 0 14px; overflow-x: auto; }
+.qe-pk-det-thumbs button { flex: none; width: 72px; height: 72px; padding: 4px; border: 2px solid transparent; border-radius: 10px; background: #fff; cursor: pointer; }
+.qe-pk-det-thumbs button.on { border-color: var(--qe-navy); }
+.qe-pk-det-frame .qe-pk-det-thumbs img { position: static; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: normal; } /* não herda a regra da foto grande */
 .qe-pk-det-info { padding: 28px 32px; }
 .qe-pk-det-info h3 { margin: 0 0 18px; font: 600 27px/1.2 var(--font-outfit), sans-serif; color: var(--qe-ink); }
 .qe-pk-det-codes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; margin: 0 0 22px; }

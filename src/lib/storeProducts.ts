@@ -15,6 +15,8 @@ export type StoreProduct = {
   name: string;
   category: string;
   imageUrl: string;
+  /** Fotos extras (além da principal e das fotos das cores), na ordem do cadastro. */
+  gallery: string[];
   description: string;
   /** Produto do catálogo de onde foi copiado (vazio = cadastrado do zero). */
   catalogId: string;
@@ -39,6 +41,7 @@ export const storeSlug = (publicId: string) => `${SLUG_PREFIX}${publicId.slice(P
 export const storePublicIdOfSlug = (slug: string) => `${PUBLIC_PREFIX}${slug.slice(SLUG_PREFIX.length)}`;
 
 const MAX_VARIANTS = 50;
+const MAX_GALLERY = 12;
 const SUPPLIERS: readonly SupplierId[] = ["xbz", "spot", "asia"];
 
 function ensure(db: DatabaseSync) {
@@ -46,18 +49,22 @@ function ensure(db: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS fare_store_products (
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL, image_url TEXT NOT NULL,
       description TEXT NOT NULL, catalog_id TEXT NOT NULL, variants TEXT NOT NULL, updated_by TEXT NOT NULL, updated_at TEXT NOT NULL,
-      fare_code TEXT NOT NULL DEFAULT '', supplier TEXT NOT NULL DEFAULT '', supplier_code TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]'
+      fare_code TEXT NOT NULL DEFAULT '', supplier TEXT NOT NULL DEFAULT '', supplier_code TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]',
+      gallery TEXT NOT NULL DEFAULT '[]'
     );
   `);
+  // Tabela criada antes das fotos extras.
+  const columns = db.prepare("PRAGMA table_info(fare_store_products)").all() as Array<{ name: string }>;
+  if (!columns.some((column) => column.name === "gallery")) db.exec("ALTER TABLE fare_store_products ADD COLUMN gallery TEXT NOT NULL DEFAULT '[]'");
 }
 
 type Row = {
   id: number; name: string; category: string; image_url: string; description: string; catalog_id: string; variants: string; updated_by: string; updated_at: string;
-  fare_code: string; supplier: string; supplier_code: string; tags: string;
+  fare_code: string; supplier: string; supplier_code: string; tags: string; gallery: string;
 };
 
 const fromRow = (row: Row): StoreProduct => ({
-  id: row.id, name: row.name, category: row.category, imageUrl: row.image_url, description: row.description, catalogId: row.catalog_id,
+  id: row.id, name: row.name, category: row.category, imageUrl: row.image_url, gallery: JSON.parse(row.gallery || "[]") as string[], description: row.description, catalogId: row.catalog_id,
   fareCode: row.fare_code, supplier: (SUPPLIERS as readonly string[]).includes(row.supplier) ? (row.supplier as SupplierId) : "", supplierCode: row.supplier_code,
   tags: JSON.parse(row.tags || "[]") as string[],
   variants: (JSON.parse(row.variants) as StoreVariant[]).map((variant) => ({ ...variant, sku: variant.sku ?? "" })), updatedBy: row.updated_by, updatedAt: row.updated_at,
@@ -123,6 +130,7 @@ export function parseStoreProduct(raw: unknown): StoreProductInput {
     name,
     category: text(body.category, 80),
     imageUrl: imageOf(body.imageUrl),
+    gallery: [...new Set((Array.isArray(body.gallery) ? body.gallery : []).map(imageOf).filter(Boolean))].slice(0, MAX_GALLERY),
     description: text(body.description, 2000),
     catalogId: text(body.catalogId, 80),
     fareCode: text(body.fareCode, 20),
@@ -137,14 +145,14 @@ export function parseStoreProduct(raw: unknown): StoreProductInput {
 export function saveStoreProduct(db: DatabaseSync, id: number | null, input: StoreProductInput, actor: string, now = new Date()): StoreProduct | null {
   ensure(db);
   const values = [input.name, input.category, input.imageUrl, input.description, input.catalogId, JSON.stringify(input.variants), actor, now.toISOString(),
-    input.fareCode, input.supplier, input.supplierCode, JSON.stringify(input.tags)];
+    input.fareCode, input.supplier, input.supplierCode, JSON.stringify(input.tags), JSON.stringify(input.gallery)];
   if (id === null) {
-    const result = db.prepare(`INSERT INTO fare_store_products (name, category, image_url, description, catalog_id, variants, updated_by, updated_at, fare_code, supplier, supplier_code, tags)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values);
+    const result = db.prepare(`INSERT INTO fare_store_products (name, category, image_url, description, catalog_id, variants, updated_by, updated_at, fare_code, supplier, supplier_code, tags, gallery)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values);
     return getStoreProduct(db, Number(result.lastInsertRowid));
   }
   const result = db.prepare(`UPDATE fare_store_products SET name = ?, category = ?, image_url = ?, description = ?, catalog_id = ?, variants = ?,
-    updated_by = ?, updated_at = ?, fare_code = ?, supplier = ?, supplier_code = ?, tags = ? WHERE id = ?`).run(...values, id);
+    updated_by = ?, updated_at = ?, fare_code = ?, supplier = ?, supplier_code = ?, tags = ?, gallery = ? WHERE id = ?`).run(...values, id);
   return result.changes ? getStoreProduct(db, id) : null;
 }
 

@@ -12,6 +12,9 @@
 .sp-photo { display: grid; gap: 8px; justify-items: center; }
 .sp-upload { position: relative; gap: 6px; }
 .sp-file { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.sp-gallery { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.sp-gallery li { position: relative; }
+.sp-gallery-rm { position: absolute; top: -6px; right: -6px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--qe-line-soft, #e7e9ef); border-radius: 999px; background: #fff; color: #b42318; cursor: pointer; }
 .sp-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .sp-span-2 { grid-column: span 2; }
 .sp-sub { margin: 22px 0 10px; font: 600 14px var(--font-outfit), sans-serif; color: var(--qe-ink); }

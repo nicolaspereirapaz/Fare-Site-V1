@@ -103,6 +103,10 @@ function ProductDetails({ product, onClose, onUse }: { product: Product; onClose
   const max = Math.max(...costs);
   const stock = product.variants.reduce((sum, entry) => sum + entry.stock, 0);
   const photo = current?.imageUrl || product.imageUrl;
+  // Loja: fotos extras do cadastro viram miniaturas; clicar mostra grande (trocar a cor volta para a foto dela).
+  const photos = [...new Set([photo, ...(product.gallery ?? [])].filter(Boolean))];
+  const [shown, setShown] = useState("");
+  const big = photos.includes(shown) ? shown : photo;
   const closeRef = useRef<HTMLButtonElement>(null);
   // Loja não tem medidas de fornecedor.
   const [specs, setSpecs] = useState<Array<{ label: string; value: string }> | null>(store ? [] : null);
@@ -136,9 +140,19 @@ function ProductDetails({ product, onClose, onUse }: { product: Product; onClose
         </header>
         <div className="qe-pk-det-body">
           <div className="qe-pk-det-photo">
-            <div className="qe-pk-det-frame">
+            <div className={photos.length > 1 ? "qe-pk-det-frame has-thumbs" : "qe-pk-det-frame"}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {photo ? <img alt={`${product.name} — ${variant}`} src={photo} /> : <span>Produto sem foto.</span>}
+              {big ? <img alt={`${product.name} — ${variant}`} src={big} /> : <span>Produto sem foto.</span>}
+              {photos.length > 1 ? (
+                <div className="qe-pk-det-thumbs">
+                  {photos.map((url, index) => (
+                    <button aria-label={`Foto ${index + 1} de ${photos.length}`} aria-pressed={url === big} className={url === big ? "on" : undefined} key={url} onClick={() => setShown(url)} type="button">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img alt="" src={url} />
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </div>
           <div className="qe-pk-det-info">
@@ -155,7 +169,7 @@ function ProductDetails({ product, onClose, onUse }: { product: Product; onClose
             <ul className="qe-pk-det-colors">
               {product.variants.map((entry) => (
                 <li key={entry.label}>
-                  <button aria-pressed={entry.label === variant} className={entry.label === variant ? "on" : undefined} onClick={() => setVariant(entry.label)} type="button">
+                  <button aria-pressed={entry.label === variant} className={entry.label === variant ? "on" : undefined} onClick={() => { setVariant(entry.label); setShown(""); }} type="button">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     {entry.imageUrl ? <img alt="" loading="lazy" src={entry.imageUrl} /> : <i />}
                     <span>{entry.label}</span>
