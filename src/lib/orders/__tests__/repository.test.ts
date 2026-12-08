@@ -232,6 +232,15 @@ describe("camada de dados do backoffice", () => {
     expect(() => runOrderMigrations(database)).not.toThrow();
   });
 
+  it("consultas não repetem a migração a cada chamada (quadro com 1100+ pedidos levava ~7 s)", () => {
+    const created = createOrder(database, baseInput);
+    const exec = vi.spyOn(database, "exec");
+    listAllOrders(database);
+    findOrderById(database, created.id);
+    listOrderStatusHistory(database, created.id);
+    expect(exec).not.toHaveBeenCalled();
+  });
+
   it("migra o historico legado para um ordinal autoincremental sem perder a ordem de insercao", () => {
     const created = createOrder(database, baseInput);
     database.exec(`

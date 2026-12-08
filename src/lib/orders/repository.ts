@@ -262,6 +262,12 @@ function migrateOrderStatusHistory(database: DatabaseSync) {
   });
 }
 
+// Uma vez por conexão: rodar a cada consulta deixava o quadro (1100+ pedidos) com ~7 s. Dentro de transação pode ser desfeita, então repete.
+const orderMigrationsDone = new WeakSet<DatabaseSync>();
+function ensureOrderMigrations(database: DatabaseSync) {
+  if (!orderMigrationsDone.has(database)) runOrderMigrations(database);
+}
+
 export function runOrderMigrations(database: DatabaseSync) {
   database.exec("PRAGMA busy_timeout = 5000");
   database.exec(`
@@ -281,6 +287,7 @@ export function runOrderMigrations(database: DatabaseSync) {
       ON fare_order_status_history (order_id, ordinal ASC);
   `);
   migrateFeedbackOrders(database);
+  if (!database.isTransaction) orderMigrationsDone.add(database);
 }
 
 /** "Aguardando feedback" saiu do quadro em 11/11/2026: os pedidos que estavam lá viram "Entregue" (concluido). */
@@ -331,7 +338,7 @@ function deserializeOrder(row: OrderRow): Order {
 }
 
 export function createOrder(database: DatabaseSync, input: CreateOrderInput, options: CreateOrderOptions = {}): Order {
-  runOrderMigrations(database);
+  ensureOrderMigrations(database);
   const initialStatus = options.initialStatus ?? "aguardando_pagamento";
   const now = new Date().toISOString();
   const select = database.prepare("SELECT * FROM fare_orders WHERE user_id = ? AND idempotency_key = ?");
@@ -371,7 +378,7 @@ export function createOrder(database: DatabaseSync, input: CreateOrderInput, opt
 }
 
 export function listOrdersByUser(database: DatabaseSync, userId: string): Order[] {
-  runOrderMigrations(database);
+  ensureOrderMigrations(database);
   const rows = database.prepare(`
     SELECT * FROM fare_orders WHERE user_id = ? ORDER BY created_at DESC, id DESC
   `).all(userId) as unknown as OrderRow[];
@@ -379,7 +386,7 @@ export function listOrdersByUser(database: DatabaseSync, userId: string): Order[
 }
 
 export function listAllOrders(database: DatabaseSync): Order[] {
-  runOrderMigrations(database);
+  ensureOrderMigrations(database);
   const rows = database.prepare(`
     SELECT * FROM fare_orders ORDER BY created_at DESC, id DESC
   `).all() as unknown as OrderRow[];
@@ -387,7 +394,7 @@ export function listAllOrders(database: DatabaseSync): Order[] {
 }
 
 export function findOrderById(database: DatabaseSync, id: string): Order | null {
-  runOrderMigrations(database);
+  ensureOrderMigrations(database);
   const row = database.prepare(`
     SELECT * FROM fare_orders WHERE id = ?
   `).get(id) as OrderRow | undefined;
@@ -412,7 +419,7 @@ export type UpdateOrderStatusInput = {
 };
 
 export function updateOrderStatus(database: DatabaseSync, input: UpdateOrderStatusInput): Order {
-  runOrderMigrations(database);
+  ensureOrderMigrations(database);
   database.exec("BEGIN IMMEDIATE");
 
   try {
@@ -451,7 +458,7 @@ export function updateOrderStatus(database: DatabaseSync, input: UpdateOrderStat
 }
 
 export function listOrderStatusHistory(database: DatabaseSync, orderId: string): OrderStatusHistoryEntry[] {
-  runOrderMigrations(database);
+  ensureOrderMigrations(database);
   const rows = database.prepare(`
     SELECT * FROM fare_order_status_history WHERE order_id = ? ORDER BY ordinal ASC
   `).all(orderId) as unknown as OrderStatusHistoryRow[];

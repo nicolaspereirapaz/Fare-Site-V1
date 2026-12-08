@@ -50,7 +50,10 @@ export type PhotoOrder = {
   photos?: StoredPhoto[] | null;
 };
 
+// Uma vez por conexão: rodar a cada consulta deixava o quadro (1100+ pedidos) com ~7 s. Dentro de transação pode ser desfeita, então repete.
+const photoTablesDone = new WeakSet<DatabaseSync>();
 export function ensurePhotoOrderTables(database: DatabaseSync) {
+  if (photoTablesDone.has(database)) return;
   database.exec(`
     CREATE TABLE IF NOT EXISTS fare_customer_numbers (
       number INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -80,6 +83,9 @@ export function ensurePhotoOrderTables(database: DatabaseSync) {
   if (!columns.includes("photos_json")) database.exec("ALTER TABLE fare_photo_orders ADD COLUMN photos_json TEXT");
   // Quem da equipe montou o pedido (Atendimento); pedido feito pelo cliente no site fica sem.
   if (!columns.includes("created_by")) database.exec("ALTER TABLE fare_photo_orders ADD COLUMN created_by TEXT");
+  // O quadro busca o criador de cada pedido por order_id: sem índice lia a tabela inteira 1100+ vezes.
+  database.exec("CREATE INDEX IF NOT EXISTS fare_photo_orders_order ON fare_photo_orders (order_id)");
+  if (!database.isTransaction) photoTablesDone.add(database);
 }
 
 /** Marca quem da equipe criou o pedido de fotos (etiqueta no quadro de Pedidos). */
@@ -91,6 +97,7 @@ export function setPhotoOrderCreator(database: DatabaseSync, orderId: string, st
 /** Quem da equipe criou o pedido de fotos; null se foi o cliente (ou a coluna ainda não existe). */
 export function photoOrderCreator(database: DatabaseSync, orderId: string): string | null {
   try {
+    ensurePhotoOrderTables(database);
     const row = database.prepare("SELECT created_by FROM fare_photo_orders WHERE order_id = ? AND created_by IS NOT NULL LIMIT 1").get(orderId) as { created_by: string } | undefined;
     return row?.created_by ?? null;
   } catch {

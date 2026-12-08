@@ -16,7 +16,10 @@ export type CreditEntry = {
 
 const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/ /g, " ");
 
+// Uma vez por conexão: rodar a cada consulta deixava o quadro (1100+ pedidos) com ~7 s. Dentro de transação pode ser desfeita, então repete.
+const creditsMigrated = new WeakSet<DatabaseSync>();
 function migrate(db: DatabaseSync) {
+  if (creditsMigrated.has(db)) return;
   runOrderMigrations(db);
   db.exec(`CREATE TABLE IF NOT EXISTS fare_customer_credits (
     id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, amount_cents INTEGER NOT NULL CHECK(amount_cents <> 0),
@@ -26,6 +29,7 @@ function migrate(db: DatabaseSync) {
   // order_id: crédito que veio da diferença de um pedido que diminuiu depois de pago.
   const columns = db.prepare("PRAGMA table_info(fare_customer_credits)").all() as { name: string }[];
   if (!columns.some((column) => column.name === "order_id")) db.exec("ALTER TABLE fare_customer_credits ADD COLUMN order_id TEXT");
+  if (!db.isTransaction) creditsMigrated.add(db);
 }
 
 type CreditRow = { ownerId: string; amountCents: number; reason: string; actorId: string; actorName: string; orderId?: string };

@@ -106,7 +106,10 @@ function validateDirectInput(input: DirectOrderInput) {
     || (input.discount.credit !== undefined && !(input.discount.credit >= 0)))) throw new Error("Desconto inválido.");
 }
 
+// Uma vez por conexão: rodar a cada consulta deixava o quadro (1100+ pedidos) com ~7 s. Dentro de transação pode ser desfeita, então repete.
+const financeMigrated = new WeakSet<DatabaseSync>();
 function migrateFinance(db: DatabaseSync) {
+  if (financeMigrated.has(db)) return;
   runOrderMigrations(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS fare_order_finance (
@@ -130,6 +133,7 @@ function migrateFinance(db: DatabaseSync) {
   }
   if (!columns.some(column => column.name === 'delivery_time')) db.exec('ALTER TABLE fare_order_finance ADD COLUMN delivery_time TEXT');
   if (!columns.some(column => column.name === 'delivery_address')) db.exec('ALTER TABLE fare_order_finance ADD COLUMN delivery_address TEXT');
+  if (!db.isTransaction) financeMigrated.add(db);
 }
 
 /** Endereço do pedido: só existe com entrega; retirada apaga. */
