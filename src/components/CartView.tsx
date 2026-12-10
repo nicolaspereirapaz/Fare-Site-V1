@@ -177,7 +177,7 @@ export function CartView() {
           return;
         }
         const data = (await response.json()) as PhotoOrderResult & { error?: string };
-        if (!response.ok) throw new Error(data.error || "Não foi possível montar o pedido de fotos.");
+        if (!response.ok || data.error) throw new Error(data.error || "Não foi possível montar o pedido de fotos.");
         photoOrder = data;
         photoOrderSent.current = data;
       }
