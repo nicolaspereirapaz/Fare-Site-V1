@@ -11,7 +11,7 @@ sed -i -E 's/^Components: main$/Components: main contrib non-free-firmware/; s/^
 [ -f /etc/apt/sources.list ] && sed -i -E '/^deb /{/contrib/! s/ main/ main contrib/}' /etc/apt/sources.list || true
 apt-get update -q
 apt-get -yq full-upgrade
-apt-get -yq install curl ca-certificates gnupg git rsync sqlite3 ffmpeg poppler-utils unattended-upgrades apt-listchanges nftables build-essential python3-venv python3-dev jq htop sudo tar zstd
+apt-get -yq install curl ca-certificates gnupg git rsync sqlite3 ffmpeg libheif-examples libheif-plugin-libde265 poppler-utils unattended-upgrades apt-listchanges nftables build-essential python3-venv python3-dev jq htop sudo tar zstd
 echo "ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true" | debconf-set-selections
 apt-get -yq install ttf-mscorefonts-installer || echo "AVISO: mscorefonts falhou"
 # Node 22 (NodeSource)

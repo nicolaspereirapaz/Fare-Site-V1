@@ -7,7 +7,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import sharp from "sharp";
-import { ABANDONED_UPLOAD_DAYS, FFMPEG, MAX_UPLOAD_BYTES, MAX_UPLOAD_PIXELS, UPLOADS_DIR } from "./config";
+import { ABANDONED_UPLOAD_DAYS, FFMPEG, HEIF_DEC, MAX_UPLOAD_BYTES, MAX_UPLOAD_PIXELS, UPLOADS_DIR } from "./config";
 
 /** Foto enviada pelo cliente, antes de virar pedido. */
 export type PhotoUpload = {
@@ -65,15 +65,28 @@ function sizeLimit(max: number, alreadyReceived = 0) {
   });
 }
 
-/** HEIC (inclusive o "mosaico" do iPhone, que o ffmpeg 7.1+ junta sozinho), WEBP, AVIF, TIFF… → JPG. */
-function convertToJpeg(input: string, output: string): Promise<void> {
+/** Roda o conversor; rejeita com o que ele escreveu no stderr. */
+function run(command: string, args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(FFMPEG, ["-v", "error", "-y", "-i", input, "-frames:v", "1", "-q:v", "2", output], { windowsHide: true });
+    const child = spawn(command, args, { windowsHide: true });
     let errors = "";
     child.stderr.on("data", (chunk) => { errors += String(chunk); });
     child.on("error", reject);
-    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg não conseguiu converter (${code}): ${errors.slice(0, 300)}`))));
+    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`${path.basename(command)} não conseguiu converter (${code}): ${errors.slice(0, 300)}`))));
   });
+}
+
+/**
+ * HEIC (inclusive o "mosaico" do iPhone, que o ffmpeg 7.1+ junta sozinho), WEBP, AVIF, TIFF… → JPG.
+ * O que o ffmpeg recusa tenta o heif-dec: HEIC HDR do iPhone com imagem principal "tmap" (desde 12/2026).
+ * Se os dois falharem, vale o erro do ffmpeg.
+ */
+async function convertToJpeg(input: string, output: string): Promise<void> {
+  try {
+    await run(FFMPEG, ["-v", "error", "-y", "-i", input, "-frames:v", "1", "-q:v", "2", output]);
+  } catch (error) {
+    await run(HEIF_DEC, ["-q", "95", input, output]).catch(() => { throw error; });
+  }
 }
 
 const safeExtension = (name: string) => {

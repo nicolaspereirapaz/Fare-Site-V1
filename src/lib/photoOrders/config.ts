@@ -29,5 +29,8 @@ export const MAX_UPLOAD_PIXELS = 268_402_689;
 /** ffmpeg converte para JPG o que a máquina não aceita (HEIC do iPhone, WEBP, AVIF…). */
 export const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 
+/** heif-dec (libheif) abre o HEIC que o ffmpeg 7.1 recusa: foto HDR do iPhone com imagem principal "tmap". */
+export const HEIF_DEC = process.env.HEIF_DEC_PATH || "heif-dec";
+
 /** Resolução do arquivo pronto para imprimir. */
 export const PRINT_DPI = 300;
