@@ -61,6 +61,8 @@ export type DadosDps = {
   tomador?: Tomador;
   /** % aproximado de tributos do Simples; sem ele vai 0,00 nos totais (como o Emissor web). */
   pTotTribSN?: number;
+  /** Alíquota do ISS (%) do Simples, ex.: 3.58. Sem ela a nota sai sem ISS calculado (como saía até 12/2026). */
+  pAliqIss?: number;
   /** Data de competência (AAAA-MM-DD), o dia a que o serviço se refere. Sem ela: o dia da emissão. */
   competencia?: string;
 };
@@ -137,9 +139,9 @@ export function montarDps(d: DadosDps) {
     `<serv><locPrest><cLocPrestacao>${PRESTADOR.cMun}</cLocPrestacao></locPrest>` +
     `<cServ><cTribNac>${s.cTribNac}</cTribNac><cTribMun>${s.cTribMun}</cTribMun>${prod ? desc : ""}<cNBS>${s.cNBS}</cNBS>${prod ? "" : desc}</cServ></serv>` +
     `<valores><vServPrest><vServ>${(d.valorCentavos / 100).toFixed(2)}</vServ></vServPrest>` +
-    // Jundiaí está no Sistema Nacional: a alíquota vem da parametrização, não se informa pAliq.
+    // ME/EPP do Simples: a Sefin não calcula o ISS sozinha (a nota saía sem alíquota); pAliq leva a alíquota do Simples.
     // PIS/COFINS sem destaque e sem retenção, como sai do Emissor web.
-    `<trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><tribFed><piscofins><CST>00</CST><tpRetPisCofins>0</tpRetPisCofins></piscofins></tribFed><totTrib>${totTrib}</totTrib></trib></valores>` +
+    `<trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN>${d.pAliqIss != null ? `<pAliq>${d.pAliqIss.toFixed(2)}</pAliq>` : ""}</tribMun><tribFed><piscofins><CST>00</CST><tpRetPisCofins>0</tpRetPisCofins></piscofins></tribFed><totTrib>${totTrib}</totTrib></trib></valores>` +
     `</infDPS></DPS>`;
 
   return { id, xml };

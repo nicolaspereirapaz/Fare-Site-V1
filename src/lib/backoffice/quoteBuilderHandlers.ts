@@ -5,7 +5,7 @@ import { hasBackofficeAccess, resolveUserRole } from "@/lib/backoffice/access";
 import { buildQuoteItems, draftFromItem, keepSavedPrices, parseDraftItems, type BuilderProduct } from "@/lib/backoffice/quoteBuilder";
 import { parseStaffFilters, type StaffBrowseResult, type StaffFilters, type StaffMatch } from "@/lib/backoffice/productSearch";
 import type { QuoteBilling, QuoteCustomer } from "@/lib/commerce";
-import { createPanelCustomer, deletePanelCustomer, DuplicateCustomerError, resolveCustomer, searchCustomers, updateCustomer } from "@/lib/customers/repository";
+import { createPanelCustomer, deleteCustomer, DuplicateCustomerError, resolveCustomer, searchCustomers, updateCustomer } from "@/lib/customers/repository";
 import { formatDeliveryAddress } from "@/lib/customers/address";
 import { formatProductName } from "@/lib/text/names";
 import { SUPPLIER_LABELS } from "@/lib/productCodes";
@@ -197,7 +197,7 @@ export function createQuoteBuilderHandlers(deps: QuoteBuilderDeps) {
       }
     },
 
-    /** Excluir cliente cadastrado pela equipe (?ref=painel:…). */
+    /** Excluir cliente de vez (?ref=painel:… ou conta:…); os pedidos dele continuam. */
     async deleteCustomer(request: Request) {
       const access = await staff(deps, request);
       if (access.error) return access.error;
@@ -206,7 +206,7 @@ export function createQuoteBuilderHandlers(deps: QuoteBuilderDeps) {
       try {
         const found = resolveCustomer(deps.database(), ref.slice(0, 120));
         if (found && creditBalanceCents(deps.database(), found.ownerId) !== 0) throw new Error("Este cliente tem crédito. Retire o crédito antes de excluir.");
-        deletePanelCustomer(deps.database(), ref.slice(0, 120));
+        deleteCustomer(deps.database(), ref.slice(0, 120));
         return json({ ok: true });
       } catch (error) {
         return json({ error: "INVALID_REQUEST", message: error instanceof Error ? error.message : "Não foi possível excluir." }, 400);
@@ -287,7 +287,7 @@ export function createQuoteBuilderHandlers(deps: QuoteBuilderDeps) {
       const quote = findQuoteById(deps.database(), quoteId);
       if (!quote) return json({ error: "QUOTE_NOT_FOUND" }, 404);
       const catalog = await deps.catalog();
-      const base = editorState(quote);
+      const base = editorState(quote, deps.database());
       const state = { ...base, items: keepSavedPrices(base.items, quote.items, catalog.lookup), customerProfessional: isProfessional(deps.database(), quote.userId) };
       const products: Record<string, ReturnType<typeof toEditorProduct>> = {};
       for (const item of state.items) {
@@ -352,7 +352,7 @@ export function createQuoteBuilderHandlers(deps: QuoteBuilderDeps) {
       return json({
         id: order.id, status: order.status, updatedAt: order.updatedAt, createdBy: finance?.createdBy ?? null,
         internalNotes: finance?.internalNotes ?? "", discount: order.discount, hasCustomer: true,
-        customerRef: order.userId === NO_CUSTOMER_OWNER ? null : order.userId.startsWith("painel:") ? order.userId : `conta:${order.userId}`,
+        customerRef: ownerRef(deps.database(), order.userId),
         customerProfessional: isProfessional(deps.database(), order.userId),
         customer: { name: order.customer.name, company: order.customer.company ?? "", phone: order.customer.phone ?? "", notes: order.customer.notes ?? "" },
         items, products, paidCents: finance?.paidCents ?? 0, deliveryMode: finance?.deliveryMode ?? "retirada",
@@ -399,8 +399,15 @@ export function createQuoteBuilderHandlers(deps: QuoteBuilderDeps) {
   };
 }
 
+/** Cadastro do dono do documento; cliente excluído: null (o documento guarda nome e telefone). */
+function ownerRef(database: DatabaseSync, userId: string) {
+  if (userId === NO_CUSTOMER_OWNER) return null;
+  const ref = userId.startsWith("painel:") ? userId : `conta:${userId}`;
+  return resolveCustomer(database, ref) ? ref : null;
+}
+
 /** Orçamento aberto no editor: cliente, rascunho dos itens e observação interna. */
-export function editorState(quote: Quote) {
+export function editorState(quote: Quote, database: DatabaseSync) {
   return {
     id: quote.id,
     status: quote.status,
@@ -411,7 +418,7 @@ export function editorState(quote: Quote) {
     deliveryDate: quote.deliveryDate,
     deliveryTime: quote.deliveryTime,
     hasCustomer: quote.userId !== NO_CUSTOMER_OWNER,
-    customerRef: quote.userId === NO_CUSTOMER_OWNER ? null : quote.userId.startsWith("painel:") ? quote.userId : `conta:${quote.userId}`,
+    customerRef: ownerRef(database, quote.userId),
     customer: { name: quote.customer.name, company: quote.customer.company ?? "", phone: quote.customer.phone ?? "", notes: quote.customer.notes ?? "" },
     items: quote.items.map(draftFromItem),
   };

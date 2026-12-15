@@ -40,6 +40,7 @@ export async function emitir(p: Pedido, emitidaPor?: string): Promise<Resultado>
   const amb = ambiente();
   const serie = process.env.NFSE_SERIE?.trim() || "1";
   const pTot = process.env.NFSE_PTOTTRIB_SN?.trim();
+  const pAliq = process.env.NFSE_ALIQ_ISS?.trim();
   const tomador = p.tomador ? { ...p.tomador, doc: so(p.tomador.doc) } : undefined;
 
   const reserva = reservarNumero(
@@ -52,6 +53,7 @@ export async function emitir(p: Pedido, emitidaPor?: string): Promise<Resultado>
     competencia: p.competencia || undefined,
     servico: p.servico, descricao: p.descricao, valorCentavos: p.valorCentavos, tomador,
     pTotTribSN: pTot ? Number(pTot.replace(",", ".")) : undefined,
+    pAliqIss: pAliq ? Number(pAliq.replace(",", ".")) : undefined,
   });
 
   let assinado: string;

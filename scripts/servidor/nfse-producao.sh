@@ -25,6 +25,7 @@ $SSH $VM 'umask 077; cat > ~/nfse-certificado.pfx' < "$PFX"
   echo "NFSE_AMBIENTE=1"
   echo "NFSE_SERIE=1"
   echo "NFSE_PTOTTRIB_SN=3.69"
+  echo "NFSE_ALIQ_ISS=3.58"
 } | $SSH $VM 'umask 077; cat > ~/nfse.env'
 
 echo "2/4 Instalando no servidor..."

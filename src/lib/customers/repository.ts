@@ -341,21 +341,30 @@ export function listCustomers(database: DatabaseSync, query = "", limit = 300): 
 }
 
 /**
- * Exclui um cliente cadastrado pela equipe. Conta do site não sai por aqui (é o login do cliente),
- * e cliente com orçamento ou pedido também não (os documentos ficariam sem dono).
- * A conversa do atendimento ligada a ele continua, só sem cadastro.
+ * Exclui o cliente de vez: cadastro da equipe ou conta do site (login, sessões e perfil juntos).
+ * Orçamentos, pedidos e pedidos de fotos continuam, com o nome e o telefone gravados neles, só sem
+ * cliente ligado. Conta do site leva junto os cadastros da equipe com o mesmo e-mail (ela os
+ * representa; senão eles voltariam a aparecer na busca). A conversa do atendimento continua, sem cadastro.
  */
-export function deletePanelCustomer(database: DatabaseSync, ref: string) {
+export function deleteCustomer(database: DatabaseSync, ref: string) {
   const customer = resolveCustomer(database, ref);
   if (!customer) throw new Error("Cliente não encontrado.");
-  if (customer.kind !== "painel") throw new Error("Conta do site não pode ser excluída pela equipe.");
-  if (customerHistory(database, ref).length) throw new Error("Este cliente tem orçamentos ou pedidos, então não pode ser excluído.");
+  const owners = customer.kind === "conta" ? accountQuoteOwners(database, customer.ownerId) : [customer.ownerId];
   migrateAddresses(database);
   database.exec("BEGIN IMMEDIATE");
   try {
-    database.prepare("DELETE FROM fare_panel_customers WHERE id = ?").run(ref.slice("painel:".length));
-    database.prepare("DELETE FROM fare_customer_addresses WHERE ref = ?").run(ref);
-    if (hasTable(database, "atd_conversations")) database.prepare("UPDATE atd_conversations SET customer_ref = NULL, customer_name = NULL WHERE customer_ref = ?").run(ref);
+    for (const owner of owners) {
+      const ownerRef = owner.startsWith("painel:") ? owner : `conta:${owner}`;
+      if (owner.startsWith("painel:")) database.prepare("DELETE FROM fare_panel_customers WHERE id = ?").run(owner.slice("painel:".length));
+      else {
+        for (const [table, column] of [["session", "userId"], ["account", "userId"], ["fare_customer_profiles", "user_id"], ["fare_professional_customers", "user_id"]] as const) {
+          if (hasTable(database, table)) database.prepare(`DELETE FROM "${table}" WHERE ${column} = ?`).run(owner);
+        }
+        database.prepare('DELETE FROM "user" WHERE id = ?').run(owner);
+      }
+      database.prepare("DELETE FROM fare_customer_addresses WHERE ref = ?").run(ownerRef);
+      if (hasTable(database, "atd_conversations")) database.prepare("UPDATE atd_conversations SET customer_ref = NULL, customer_name = NULL WHERE customer_ref = ?").run(ownerRef);
+    }
     database.exec("COMMIT");
   } catch (error) {
     database.exec("ROLLBACK");

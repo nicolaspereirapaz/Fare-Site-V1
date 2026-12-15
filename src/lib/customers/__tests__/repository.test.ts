@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   accountQuoteOwners,
   createPanelCustomer,
-  deletePanelCustomer,
+  deleteCustomer,
   DuplicateCustomerError,
   findCustomerDuplicates,
   normalizeEmail,
@@ -156,17 +156,37 @@ describe("excluir cliente", () => {
     const panel = createPanelCustomer(db, { name: "Adriele", company: "Imobiliária Previsível", phone: "(11) 98965-3738" }, actor);
     db.exec("CREATE TABLE atd_conversations (id TEXT PRIMARY KEY, customer_ref TEXT, customer_name TEXT)");
     db.prepare("INSERT INTO atd_conversations VALUES ('c1', ?, 'Adriele')").run(panel.ref);
-    deletePanelCustomer(db, panel.ref);
+    deleteCustomer(db, panel.ref);
     expect(resolveCustomer(db, panel.ref)).toBeNull();
     expect(db.prepare("SELECT customer_ref, customer_name FROM atd_conversations").get()).toEqual({ customer_ref: null, customer_name: null });
   });
 
-  it("não apaga conta do site nem cliente com orçamento", () => {
-    expect(() => deletePanelCustomer(db, "conta:u1")).toThrow(/Conta do site/);
+  it("cliente com orçamento sai, o orçamento fica sem cliente ligado", () => {
     const panel = createPanelCustomer(db, { name: "Marcos", phone: "(11) 95555-8899" }, actor);
     db.exec("CREATE TABLE fare_quotes (id TEXT PRIMARY KEY, user_id TEXT, status TEXT, total_cents INTEGER, created_at TEXT)");
     db.prepare("INSERT INTO fare_quotes VALUES ('q1', ?, 'rascunho', 100, '2026-11-11')").run(panel.ref);
-    expect(() => deletePanelCustomer(db, panel.ref)).toThrow(/orçamentos ou pedidos/);
-    expect(resolveCustomer(db, panel.ref)).not.toBeNull();
+    deleteCustomer(db, panel.ref);
+    expect(resolveCustomer(db, panel.ref)).toBeNull();
+    expect(db.prepare("SELECT id, user_id FROM fare_quotes").get()).toEqual({ id: "q1", user_id: panel.ref });
+  });
+
+  it("conta do site sai com login, sessões, perfil e o cadastro da equipe com o mesmo e-mail", () => {
+    db.exec(`CREATE TABLE session (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE)`);
+    db.exec(`CREATE TABLE account (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE)`);
+    db.prepare("INSERT INTO session VALUES ('s1', 'u2')").run();
+    db.prepare("INSERT INTO account VALUES ('a1', 'u2')").run();
+    // Cadastro da equipe feito antes de ela criar a conta com o mesmo e-mail.
+    const linked = createPanelCustomer(db, { name: "Paula", phone: "(11) 94444-1111" }, actor);
+    db.prepare("UPDATE fare_panel_customers SET email = 'paula@gmail.com', email_norm = 'paula@gmail.com' WHERE id = ?").run(linked.id);
+    db.exec("CREATE TABLE fare_orders (id TEXT PRIMARY KEY, user_id TEXT, status TEXT, total_cents INTEGER, created_at TEXT)");
+    db.prepare("INSERT INTO fare_orders VALUES ('o1', 'u2', 'em_producao', 500, '2026-12-01')").run();
+    deleteCustomer(db, "conta:u2");
+    expect(resolveCustomer(db, "conta:u2")).toBeNull();
+    expect(resolveCustomer(db, linked.ref)).toBeNull();
+    for (const table of ["session", "account", "fare_customer_profiles"]) {
+      expect(db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${table === "fare_customer_profiles" ? "user_id" : "userId"} = 'u2'`).get()).toEqual({ n: 0 });
+    }
+    expect(db.prepare("SELECT user_id FROM fare_orders").get()).toEqual({ user_id: "u2" });
+    expect(resolveCustomer(db, "conta:u1")).not.toBeNull();
   });
 });

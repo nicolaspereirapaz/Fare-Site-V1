@@ -34,8 +34,9 @@ describe("montarDps", () => {
       });
 
       it("revelação com tomador CNPJ e endereço", async () => {
-        const { xml } = montarDps({ ...base, ambiente, servico: "revelacao", pTotTribSN: 3.69, tomador: caedu });
+        const { xml } = montarDps({ ...base, ambiente, servico: "revelacao", pTotTribSN: 3.69, pAliqIss: 3.58, tomador: caedu });
         expect(xml).toContain("<cTribNac>130301</cTribNac><cTribMun>004</cTribMun>");
+        expect(xml).toContain("<tpRetISSQN>1</tpRetISSQN><pAliq>3.58</pAliq></tribMun>");
         expect(xml).toContain("<pTotTribSN>3.69</pTotTribSN>");
         expect(await validarXsd(xml, ambiente)).toEqual([]);
       });

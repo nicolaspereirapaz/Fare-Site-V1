@@ -51,7 +51,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ ref: 
         ) : null}
         <section className="qe-card">
           <h2>Dados do cliente</h2>
-          <CustomerEditPanel customer={customer} />
+          <CustomerEditPanel customer={customer} documents={history.length} />
           {customer.kind === "conta" ? <ProfessionalToggle customerRef={customer.ref} professional={Boolean(customer.professional)} />
             : <p className="cl-count">Tabela profissional: só para quem tem conta no site (mande o convite em Clientes cadastrados).</p>}
         </section>

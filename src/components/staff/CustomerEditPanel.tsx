@@ -4,8 +4,8 @@ import { useState } from "react";
 import { CustomerEdit } from "@/components/staff/CustomerEdit";
 import type { Customer } from "@/components/staff/quoteEditorShared";
 
-/** Dados do cliente na página dele: mostra e, com "Editar", abre o formulário. Cadastro da equipe também pode ser excluído. */
-export function CustomerEditPanel({ customer }: { customer: Customer }) {
+/** Dados do cliente na página dele: mostra e, com "Editar", abre o formulário. "Excluir" apaga o cadastro (os pedidos ficam). */
+export function CustomerEditPanel({ customer, documents = 0 }: { customer: Customer; documents?: number }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -32,11 +32,15 @@ export function CustomerEditPanel({ customer }: { customer: Customer }) {
           <small>{[customer.phone, customer.email, customer.document].filter(Boolean).join(" · ") || "Sem contato"}</small>
         </div>
         <button className="qe-btn-text" onClick={() => setEditing(true)} type="button">Editar</button>
-        {customer.kind === "painel" && !confirming ? <button className="qe-btn-text cl-delete" onClick={() => setConfirming(true)} type="button">Excluir</button> : null}
+        {!confirming ? <button className="qe-btn-text cl-delete" onClick={() => setConfirming(true)} type="button">Excluir</button> : null}
       </div>
       {confirming ? (
         <div className="cl-confirm" role="alert">
-          <span>Excluir {customer.name} de vez? Não dá para desfazer.</span>
+          <span>
+            Excluir {customer.name} de vez? Não dá para desfazer.
+            {customer.kind === "conta" ? " A conta no site (login) também será apagada." : ""}
+            {documents ? ` Os ${documents} orçamentos/pedidos continuam, com o nome gravado neles, mas sem cliente ligado.` : ""}
+          </span>
           <button className="qe-btn-text cl-delete" disabled={deleting} onClick={() => void remove()} type="button">{deleting ? "Excluindo…" : "Sim, excluir"}</button>
           <button className="qe-btn-text" disabled={deleting} onClick={() => { setConfirming(false); setError(null); }} type="button">Cancelar</button>
         </div>
