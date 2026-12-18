@@ -1,4 +1,4 @@
-import { statusAudience, statusPayload } from "../fare_painel.mjs";
+import { quotedIdOf, quotedStatusOf, statusAudience, statusPayload, statusQuoteId } from "../fare_painel.mjs";
 import { describe, expect, it } from "vitest";
 
 describe("Status do WhatsApp pelo painel", () => {
@@ -9,12 +9,27 @@ describe("Status do WhatsApp pelo painel", () => {
       ["99887766@lid", "5521977776666"],
       ["120363000000@g.us", "120363000000"],
       ["555@lid", ""],
+      // Sem telefone conhecido o "telefone" é o próprio LID: vai pelo LID (como número falso zerava o Status de todos).
+      ["221607578603707@lid", "221607578603707"],
     ]);
     expect(statusAudience(chats, "5511900001111:12@s.whatsapp.net")).toEqual([
       "5511988887777@s.whatsapp.net",
       "5521977776666@s.whatsapp.net",
+      "221607578603707@lid",
       "5511900001111@s.whatsapp.net",
     ]);
+  });
+
+  it("resposta ao Status: cita o Status pelo id da conversa e acha a foto citada", () => {
+    const image = { mimetype: "image/jpeg", caption: "Canecas" };
+    const reply = { extendedTextMessage: { text: "quanto?", contextInfo: { stanzaId: "ST1", remoteJid: "status@broadcast", quotedMessage: { imageMessage: image } } } };
+    expect(quotedIdOf(reply, "5511977776666@s.whatsapp.net")).toBe(statusQuoteId("ST1", "5511977776666@s.whatsapp.net"));
+    expect(statusQuoteId("ST1", "5511977776666@s.whatsapp.net")).toBe("status-ST1-5511977776666");
+    expect(quotedStatusOf(reply)?.quotedMessage).toEqual({ imageMessage: image });
+    // Resposta comum: id da mensagem citada, sem Status.
+    const normal = { extendedTextMessage: { text: "ok", contextInfo: { stanzaId: "M1", remoteJid: "5511977776666@s.whatsapp.net" } } };
+    expect(quotedIdOf(normal, "5511977776666@s.whatsapp.net")).toBe("M1");
+    expect(quotedStatusOf(normal)).toBeNull();
   });
 
   it("conteúdo: texto, foto ou vídeo; resto recusado", () => {

@@ -71,6 +71,8 @@ export type InboundWhatsApp = {
   media?: StoredMediaRef;
   /** Id no WhatsApp da mensagem que o cliente citou ao responder. */
   quotedId?: string;
+  /** Status da loja que o cliente respondeu (a ponte manda antes da resposta, para ela citá-lo). Só com fromPhone. */
+  storeStatus?: boolean;
   /** Histórico antigo pedido ao celular (historico: true): data original da mensagem, em ISO. */
   sentAt?: string;
 };
@@ -79,6 +81,8 @@ export type StoredMediaRef = { file: string; kind: MediaKind; mime: string; name
 
 /** Nome mostrado no painel para respostas digitadas no celular (o WhatsApp não diz quem digitou). */
 export const PHONE_AUTHOR = "Celular";
+/** Nome no painel do Status da loja que o cliente respondeu. */
+export const STORE_STATUS_AUTHOR = "Status da loja";
 
 export function parseInbound(body: Record<string, unknown>, media?: StoredMediaRef): InboundWhatsApp {
   const str = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
@@ -95,6 +99,7 @@ export function parseInbound(body: Record<string, unknown>, media?: StoredMediaR
     fromPhone: body.fromPhone === true,
     media,
     quotedId: str(body.quotedId, 200) || undefined,
+    storeStatus: body.storeStatus === true && body.fromPhone === true ? true : undefined,
     sentAt: body.historico === true ? historyDate(body.sentAt) : undefined,
   };
   if (body.historico === true && !inbound.sentAt) throw new AtendimentoError("INVALID_REQUEST", "Mensagem do histórico sem data.");
@@ -163,14 +168,15 @@ export function receiveWhatsAppMessage(db: DatabaseSync, inbound: InboundWhatsAp
     addMessage(db, {
       conversationId: conversation.id,
       author: "vendedor",
-      authorName: PHONE_AUTHOR,
+      authorName: inbound.storeStatus ? STORE_STATUS_AUTHOR : PHONE_AUTHOR,
       body: inbound.text,
       externalId: inbound.externalId,
       delivery: "enviada",
       media: inbound.media,
       replyToId,
     });
-    phoneReplied(db, conversation.id);
+    // Status respondido não é resposta da equipe: a IA continua.
+    if (!inbound.storeStatus) phoneReplied(db, conversation.id);
     return { conversationId: conversation.id, duplicate: false, fromPhone: true };
   }
   if (!group) {

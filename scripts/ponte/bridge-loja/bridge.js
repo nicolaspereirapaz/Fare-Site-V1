@@ -23,7 +23,7 @@ import { createMenuRegistry } from './interactive_menus.mjs';
 import { createCampaignDelivery, createFileStore, registerCampaignRoutes } from './campaign_delivery.mjs';
 import { buildAckStanza, makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion, downloadMediaMessage, getAggregateVotesInPollMessage, decryptPollVote, getKeyAuthor, jidNormalizedUser, generateWAMessageFromContent, proto } from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/%40whiskeysockets/baileys/lib/index.js';
 import { FareControl } from 'file:///home/fare/hermes-painel/extensions/fare_atendimento/bridge/fare_control.mjs';
-import { FarePainel, mediaInfo, outboundPayload, painelText, phoneFromIds, quotedFor, quotedIdOf, pixPaymentContent, PIX_BIZ_NODE, statusAudience, statusPayload } from './fare_painel.mjs';
+import { FarePainel, mediaInfo, outboundPayload, painelText, phoneFromIds, quotedFor, quotedIdOf, quotedStatusOf, statusQuoteId, pixPaymentContent, PIX_BIZ_NODE, statusAudience, statusPayload } from './fare_painel.mjs';
 import express from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/express/index.js';
 import { Boom } from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/%40hapi/boom/lib/index.js';
 import pino from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/pino/pino.js';
@@ -159,7 +159,7 @@ async function painelEvent(msg, base) {
   const media = mediaInfo(content);
   // Para o painel poder citar esta mensagem depois (histórico antigo não entra: tiraria as recentes da memória).
   if (!base.historico) messageStore.remember(msg);
-  const quotedId = quotedIdOf(content);
+  const quotedId = quotedIdOf(content, base.chatId);
   if (quotedId) base = { ...base, quotedId };
   // Synchronous durable registration precedes forwarding: a site click cannot race receipt.
   // Historical/own messages remain read-only; failed registration never exposes actions.
@@ -184,6 +184,25 @@ async function painelEvent(msg, base) {
   } catch (error) {
     console.warn('[painel] não consegui baixar a mídia:', error?.message || error);
     return { ...base, text: `${painelText(content)} (não foi possível baixar; veja no celular)` };
+  }
+}
+/**
+ * Cliente respondeu a um Status da loja: o Status (foto/vídeo/texto) entra antes na conversa, como mensagem da loja,
+ * para a resposta citá-lo (o painel não tinha o Status e mostrava a resposta solta, sem a mídia).
+ */
+async function statusQuoteEvent(msg, base) {
+  const context = quotedStatusOf(getMessageContent(msg));
+  if (!context) return null;
+  const quoted = context.quotedMessage;
+  const event = { externalId: statusQuoteId(context.stanzaId, base.chatId), chatId: base.chatId, phone: base.phone, fromPhone: true, storeStatus: true };
+  const media = mediaInfo(quoted);
+  if (!media) return { ...event, text: painelText(quoted) || 'Status' };
+  try {
+    const source = await downloadMediaMessage({ key: { remoteJid: 'status@broadcast', id: context.stanzaId, fromMe: true }, message: quoted }, 'stream', {}, { logger, reuploadRequest: sock.updateMediaMessage });
+    return { ...event, text: media.caption, media: await painel.storeMedia(source, event.externalId, media) };
+  } catch (error) {
+    console.warn('[painel] não consegui baixar o Status respondido:', error?.message || error);
+    return { ...event, text: `${painelText(quoted)} (Status: não foi possível baixar; veja no celular)` };
   }
 }
 // ---------- Histórico antigo: pedido ao celular, de 50 em 50, voltando até a primeira mensagem ----------
@@ -967,6 +986,8 @@ async function startSocket() {
         const anyPhone = phone || phoneFromIds([senderAltId, senderId, msg.key.remoteJidAlt, chatId], lidToPhone);
         if (!anyPhone) continue;
         painel.noteChat(chatId, anyPhone);
+        const statusItem = await statusQuoteEvent(msg, { chatId, phone: anyPhone });
+        if (statusItem) void painel.forward(statusItem);
         const painelItem = await painelEvent(msg, { externalId: msg.key.id, chatId, phone: anyPhone, pushName: msg.pushName || '' });
         if (painelItem) void painel.forward(painelItem);
         continue;
@@ -974,6 +995,8 @@ async function startSocket() {
       if (!fare.noteInbound(chatId, phone)) continue;
       if (painel.enabled) {
         if (msg.key.fromMe) continue;
+        const statusItem = await statusQuoteEvent(msg, { chatId, phone });
+        if (statusItem) void painel.forward(statusItem);
         const painelItem = await painelEvent(msg, { externalId: msg.key.id, chatId, phone, pushName: msg.pushName || '' });
         if (painelItem) void painel.forward(painelItem);
         continue;
@@ -1367,11 +1390,17 @@ app.post('/fare/painel/status', express.raw({ type: () => true, limit: '100mb' }
   if (!payload) return res.status(400).json({ error: 'Status inválido' });
   const color = /^#[0-9a-f]{6}$/i.test(req.get('x-color') || '') ? req.get('x-color') : '#075E54';
   const audience = statusAudience(painel.chats, sock.user?.id);
+  // Log do Status: o ack do WhatsApp traz count = quantos receberam (sem count = ninguém).
+  const ackLog = (node) => { if (node?.attrs?.from === 'status@broadcast') console.log('[status] ack', JSON.stringify(node.attrs)); };
+  sock.ws.on('CB:ack,class:message', ackLog);
+  setTimeout(() => sock?.ws?.off?.('CB:ack,class:message', ackLog), 600000);
+  console.log('[status] postando para', audience.length, 'contatos');
   try {
     // Muitos contatos: a ponte pede os aparelhos de todos (USync) antes de enviar, por isso o prazo maior.
     const sent = await sendWithTimeout('status@broadcast', payload, { [FARE_BYPASS]: true, statusJidList: audience, ...(payload.text ? { backgroundColor: color, font: 1 } : {}) }, 300000);
     trackSentMessageId(sent);
     painel.markOwn(sent?.key?.id);
+    console.log('[status] enviado', sent?.key?.id);
     return res.json({ success: true, messageId: sent?.key?.id || null, contatos: audience.length });
   } catch (error) {
     return res.status(502).json({ error: String(error?.message || error).slice(0, 200) });

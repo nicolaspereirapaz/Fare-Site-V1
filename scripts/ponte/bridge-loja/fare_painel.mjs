@@ -180,12 +180,28 @@ export function mediaInfo(content = {}) {
   return null;
 }
 
-/** Id da mensagem que o cliente citou ao responder (contextInfo.stanzaId), se houver. */
-export function quotedIdOf(content = {}) {
+/**
+ * Id do Status da loja numa conversa: o mesmo Status entra em cada conversa que o responde, e o site
+ * exige id único (external_id), então leva o contato junto.
+ */
+export const statusQuoteId = (statusId, chatId) => `status-${statusId}-${String(chatId).replace(/@.*/, '')}`;
+
+/** Id da mensagem que o cliente citou ao responder (contextInfo.stanzaId), se houver; Status vira o id da conversa. */
+export function quotedIdOf(content = {}, chatId = '') {
   for (const value of Object.values(content)) {
-    if (value && typeof value === 'object' && value.contextInfo?.stanzaId) return String(value.contextInfo.stanzaId);
+    const context = value && typeof value === 'object' ? value.contextInfo : null;
+    if (context?.stanzaId) return context.remoteJid === 'status@broadcast' ? statusQuoteId(context.stanzaId, chatId) : String(context.stanzaId);
   }
   return '';
+}
+
+/** Cliente respondeu a um Status da loja: o contextInfo traz o Status citado (quotedMessage). Senão, null. */
+export function quotedStatusOf(content = {}) {
+  for (const value of Object.values(content)) {
+    const context = value && typeof value === 'object' ? value.contextInfo : null;
+    if (context?.stanzaId && context.remoteJid === 'status@broadcast' && context.quotedMessage) return context;
+  }
+  return null;
 }
 
 /**
@@ -217,7 +233,11 @@ export function outboundPayload(buffer, { kind, mime, fileName, caption }) {
 export function statusAudience(chats, ownJid) {
   const jids = new Set();
   for (const [chatId, phone] of chats) {
-    if (!chatId.endsWith('@g.us') && /^\d{10,15}$/.test(String(phone))) jids.add(`${phone}@s.whatsapp.net`);
+    if (chatId.endsWith('@g.us')) continue;
+    // Contato só com LID (telefone desconhecido): "phone" é o próprio LID. Como número falso ele zerava a consulta
+    // de aparelhos de TODOS e o Status saía para ninguém; vai pelo LID.
+    if (chatId.endsWith('@lid') && chatId.startsWith(`${phone}@`)) jids.add(chatId);
+    else if (/^\d{10,15}$/.test(String(phone))) jids.add(`${phone}@s.whatsapp.net`);
   }
   const own = String(ownJid || '').replace(/:\d+@/, '@');
   if (own) jids.add(own);

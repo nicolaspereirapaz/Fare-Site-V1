@@ -614,6 +614,19 @@ describe("WhatsApp pela ponte", () => {
     expect(ok.sent).toHaveLength(0);
   });
 
+  it("cliente responde ao Status: o Status entra como \"Status da loja\", a IA segue e a resposta cita o Status", () => {
+    const { conversationId: id } = receiveWhatsAppMessage(db, inbound("S0", "oi"));
+    const status = receiveWhatsAppMessage(db, inbound("status-ST1-5511977776666", "Promoção de canecas", { fromPhone: true, storeStatus: true }));
+    expect(status).toEqual({ conversationId: id, duplicate: false, fromPhone: true });
+    receiveWhatsAppMessage(db, inbound("S2", "quanto custa?", { quotedId: "status-ST1-5511977776666" }));
+    const [statusMessage, reply] = listMessages(db, id).filter((message) => message.author !== "sistema").slice(-2);
+    expect(statusMessage).toMatchObject({ author: "vendedor", authorName: "Status da loja", body: "Promoção de canecas" });
+    expect(reply).toMatchObject({ author: "cliente", body: "quanto custa?", replyToId: statusMessage.id });
+    expect(getConversation(db, id).status).toBe("ia");
+    // storeStatus só vale vindo como mensagem da loja.
+    expect(parseInbound({ externalId: "X", chatId: "5511977776666@s.whatsapp.net", phone: "5511977776666", text: "x", storeStatus: true }).storeStatus).toBeUndefined();
+  });
+
   it("eco do que o painel enviou (mesmo id) não entra de novo", async () => {
     const { conversationId: id } = receiveWhatsAppMessage(db, inbound("D1", "oi"));
     const ai = await runAi(db, id, async () => ({ reply: "Olá! Qual o seu nome?" }));
