@@ -90,4 +90,25 @@ class SafetyTests(unittest.TestCase):
   self.assertEqual(answer['reply'],'Vou chamar a equipe.')
   self.assertTrue(answer['handoff']); self.assertEqual(answer['name'],'Maria')
 
+ def test_malformed_meta_never_reaches_customer(self):
+  # formatos reais que vazaram para clientes (nov-dez/2026)
+  cases=[
+   ('Certo, Tânia. Até mais! <FARE_META>{"name":"Tânia","handoff":false,"subject":"","profile":{"interests":[],"preferences":[],"last_request":"Retirada"}} </FARE_META>','Certo, Tânia. Até mais!','Tânia'),
+   ('Qual é o tamanho da foto? <FARE_META>{"name":"","handoff":false,"profile":{"last_request":"Preço"}ai</FARE_META>','Qual é o tamanho da foto?',''),
+   ('Qual o seu nome?\n\n<FARE_META>{"name":"","handoff":false,"profile":{"last_request":"imprimir"}}\U0008e7c2','Qual o seu nome?',''),
+   ('Oi, Carmen!\n\n<FARE_META>{"name":"Carmen","handoff":true,"subject":"Status"} </FARE_META>\n','Oi, Carmen!','Carmen'),
+   ('Oi! <fare_meta>{"name":"Ana"}','Oi!','Ana'),
+  ]
+  m.PLUGIN=types.SimpleNamespace(META=re.compile(r'<FARE_META>(\{[\s\S]*?\})</FARE_META>\s*$',re.I))
+  for raw,reply,name in cases:
+   class Agent:
+    tools=[]
+    def __init__(self, **kwargs): pass
+    def run_conversation(self, **kwargs): return {'completed':True,'failed':False,'final_response':raw}
+   with patch.dict(sys.modules, {'run_agent':types.SimpleNamespace(AIAgent=Agent),'hermes_cli.runtime_provider':types.SimpleNamespace(resolve_runtime_provider=lambda **k: {'provider':'openai-codex'})}), patch.object(m,'build_turn',return_value=('rules','oi',[])):
+    answer=m.ask_model({})
+   self.assertEqual(answer['reply'],reply)
+   self.assertNotIn('FARE_META',answer['reply'].upper())
+   self.assertEqual(answer['name'],name)
+
 if __name__=='__main__': unittest.main(verbosity=2)

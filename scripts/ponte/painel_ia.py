@@ -16,6 +16,7 @@ import hmac
 import importlib.util
 import json
 import os
+import re
 import secrets
 import sys
 import threading
@@ -153,14 +154,19 @@ def ask_model(payload):
             'provider said:', 'hermes auth ', 'provided authentication token is expired',
             'your request was not processed.', 'this turn did not complete.')):
         return internal_failure()
-    match = PLUGIN.META.search(raw)
+    # O modelo às vezes erra a tag (espaço antes de </FARE_META>, sem fechar, lixo no fim):
+    # do primeiro FARE_META em diante nada vai ao cliente, mesmo que o JSON não abra.
+    cut = re.search(r'<?\s*/?\s*FARE_META', raw, re.I)
+    visible = (raw[:cut.start()] if cut else raw).strip()
+    body = re.search(r'\{[\s\S]*\}', raw[cut.start():]) if cut else None
     meta = {}
-    if match:
+    if body:
         try:
-            meta = json.loads(match.group(1))
+            meta = json.loads(body.group(0))
         except ValueError:
             meta = {}
-    visible = (raw[:match.start()] if match else raw).strip()
+    if not isinstance(meta, dict):
+        meta = {}
     profile = meta.get('profile') if isinstance(meta.get('profile'), dict) else {}
     return {
         'reply': visible,
