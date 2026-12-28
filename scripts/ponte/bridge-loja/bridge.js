@@ -242,6 +242,8 @@ async function importGap(messages, syncType) {
     const chatId = String(msg.key.remoteJid);
     const phone = phoneFromIds([msg.key.remoteJidAlt, chatId], lidToPhone) || painel.chats?.get(chatId) || '';
     if (!/^\d{10,15}$/.test(phone)) { console.warn('[lacuna] sem telefone:', chatId, msg.key.id); continue; }
+    // Sem isso a equipe não consegue responder: o site passa a usar este id de chat e a ponte só envia para chats conhecidos.
+    painel.noteChat(chatId, phone);
     const event = await painelEvent(msg, {
       externalId: msg.key.id, chatId, phone, fromPhone: !!msg.key.fromMe, pushName: msg.pushName || '',
       historico: true, lacuna: true, sentAt: new Date(historyTime(msg)).toISOString(),
