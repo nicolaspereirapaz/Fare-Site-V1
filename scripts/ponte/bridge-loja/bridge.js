@@ -23,7 +23,7 @@ import { createMenuRegistry } from './interactive_menus.mjs';
 import { createCampaignDelivery, createFileStore, registerCampaignRoutes } from './campaign_delivery.mjs';
 import { buildAckStanza, makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion, downloadMediaMessage, getAggregateVotesInPollMessage, decryptPollVote, getKeyAuthor, jidNormalizedUser, generateWAMessageFromContent, proto } from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/%40whiskeysockets/baileys/lib/index.js';
 import { FareControl } from 'file:///home/fare/hermes-painel/extensions/fare_atendimento/bridge/fare_control.mjs';
-import { FarePainel, mediaInfo, outboundPayload, painelText, phoneFromIds, quotedFor, quotedIdOf, quotedStatusOf, statusQuoteId, pixPaymentContent, PIX_BIZ_NODE, statusAudience, statusPayload } from './fare_painel.mjs';
+import { FarePainel, gapMessages, mediaInfo, outboundPayload, painelText, phoneFromIds, quotedFor, quotedIdOf, quotedStatusOf, statusQuoteId, pixPaymentContent, PIX_BIZ_NODE, statusAudience, statusPayload } from './fare_painel.mjs';
 import express from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/express/index.js';
 import { Boom } from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/%40hapi/boom/lib/index.js';
 import pino from 'file:///home/fare/hermes-agent/scripts/whatsapp-bridge/node_modules/pino/pino.js';
@@ -214,7 +214,41 @@ const HISTORY_PAUSE_MS = 3000;
 const historyRun = { running: false, chats: 0, chatsDone: 0, imported: 0, current: '', error: '', startedAt: '', finishedAt: '' };
 let historyWaiter = null;
 function onHistorySet({ messages, syncType }) {
-  if (syncType === proto.HistorySync.HistorySyncType.ON_DEMAND && historyWaiter) historyWaiter(messages || []);
+  if (syncType === proto.HistorySync.HistorySyncType.ON_DEMAND) {
+    if (historyWaiter) historyWaiter(messages || []);
+    return;
+  }
+  gapChain = gapChain.then(() => importGap(messages || [], syncType)).catch((error) => console.warn('[lacuna] erro:', error?.message || error));
+}
+// ---------- Queda da ponte (aparelho removido, QR novo): o que chegou enquanto ela estava fora (28/12/2026) ----------
+// Ao parear, o WhatsApp manda o histórico recente. O que for depois da última conexão registrada vai ao site com
+// lacuna:true (conversa atual, não lida, sem IA); o que o site já tem ele ignora pelo id.
+const LAST_ONLINE_FILE = fileURLToPath(new URL('./ultima-conexao.json', import.meta.url));
+function readLastOnline() {
+  try { return Number(JSON.parse(readFileSync(LAST_ONLINE_FILE, 'utf8')).at) || 0; } catch { return 0; }
+}
+// Lido ao ligar: depois de parear a ponte já está conectada e o relógio abaixo regrava o arquivo.
+const gapSince = readLastOnline();
+setInterval(() => {
+  if (connectionState === 'connected') writeFileSync(LAST_ONLINE_FILE, JSON.stringify({ at: Date.now() }));
+}, 60000).unref();
+const gapSeen = new Set();
+let gapChain = Promise.resolve();
+async function importGap(messages, syncType) {
+  let delivered = 0;
+  for (const msg of gapMessages(messages, gapSince, historyTime)) {
+    if (gapSeen.has(msg.key.id)) continue;
+    gapSeen.add(msg.key.id);
+    const chatId = String(msg.key.remoteJid);
+    const phone = phoneFromIds([msg.key.remoteJidAlt, chatId], lidToPhone) || painel.chats?.get(chatId) || '';
+    if (!/^\d{10,15}$/.test(phone)) { console.warn('[lacuna] sem telefone:', chatId, msg.key.id); continue; }
+    const event = await painelEvent(msg, {
+      externalId: msg.key.id, chatId, phone, fromPhone: !!msg.key.fromMe, pushName: msg.pushName || '',
+      historico: true, lacuna: true, sentAt: new Date(historyTime(msg)).toISOString(),
+    });
+    if (event) { await painel.forward(event); delivered += 1; }
+  }
+  if (delivered) console.log('[lacuna] histórico do pareamento', syncType, ':', delivered, 'mensagens entregues ao site (desde', new Date(gapSince).toISOString() + ')');
 }
 const historyTime = (msg) => Number(msg.messageTimestamp?.toNumber?.() ?? msg.messageTimestamp ?? 0) * 1000;
 /** Pede ao celular as mensagens anteriores a `key`; null se ele não responder a tempo. */

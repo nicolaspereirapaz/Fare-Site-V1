@@ -257,6 +257,21 @@ export function statusPayload(buffer, { kind, mime, text }) {
  * Telefone do contato a partir dos ids do WhatsApp (modo "todos os clientes"):
  * número do JID @s.whatsapp.net, ou o LID traduzido pelo mapa da sessão; sem tradução, o próprio número do LID.
  */
+/** Folga antes da última conexão registrada: o relógio só grava de minuto em minuto. */
+export const GAP_MARGIN_MS = 10 * 60 * 1000;
+
+/**
+ * Histórico que o WhatsApp manda ao parear um aparelho novo: só conversas particulares, desde a última vez
+ * que a ponte esteve conectada (com folga), da mais antiga para a mais nova. Sem registro de conexão: nada.
+ */
+export function gapMessages(messages, lastOnlineMs, timeOf) {
+  if (!(lastOnlineMs > 0)) return [];
+  const since = lastOnlineMs - GAP_MARGIN_MS;
+  return (messages || [])
+    .filter((msg) => msg?.key?.id && msg.message && /@(s\.whatsapp\.net|lid)$/.test(String(msg.key.remoteJid || '')) && timeOf(msg) >= since)
+    .sort((a, b) => timeOf(a) - timeOf(b));
+}
+
 export function phoneFromIds(ids, lidToPhone = {}) {
   const clean = ids.filter(Boolean).map((id) => String(id).replace(/:\d+@/, '@'));
   for (const id of clean) if (id.endsWith('@s.whatsapp.net')) return id.replace(/@.*/, '');

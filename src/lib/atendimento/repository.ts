@@ -646,7 +646,7 @@ function setStatus(
 }
 
 /** Evento do aviso do sistema (para o relatório da equipe). */
-export type SystemEvent = "fila" | "assumiu" | "finalizou" | "devolveu" | "moveu" | "cliente_respondeu" | "celular" | "reabriu" | "transferiu" | "transferencia_aceita" | "transferencia_recusada";
+export type SystemEvent = "fila" | "assumiu" | "finalizou" | "devolveu" | "moveu" | "cliente_respondeu" | "celular" | "reabriu" | "transferiu" | "transferencia_aceita" | "transferencia_recusada" | "lacuna";
 const system = (db: DatabaseSync, conversationId: string, body: string, event: SystemEvent, staff?: StaffActor | null) => {
   const message = addMessage(db, { conversationId, author: "sistema", body, authorName: staff?.name });
   db.prepare("UPDATE atd_messages SET event = ? WHERE id = ?").run(event, message.id);
@@ -825,6 +825,26 @@ export function phoneReplied(db: DatabaseSync, id: string): Conversation {
   setStatus(db, id, "em_atendimento", { staff: null, handoffReason: "Respondido pelo celular" });
   system(db, id, "Alguém respondeu pelo celular. A IA parou; a conversa está em Em atendimento.", "celular");
   return getConversation(db, id);
+}
+
+/**
+ * Mensagem do cliente recuperada da queda da ponte (já gravada com a data original): a IA não respondeu,
+ * então a conversa vai para a equipe (um aviso só) e a mensagem conta como não lida.
+ */
+export function gapMessageReceived(db: DatabaseSync, id: string, message: Message) {
+  const current = getConversation(db, id);
+  if (current.status === "ia" || current.status === "finalizada") {
+    setStatus(db, id, "em_atendimento", { staff: null, handoffReason: "Mensagens recuperadas da queda do WhatsApp" });
+    system(db, id, "Chegaram mensagens com o WhatsApp desconectado e a IA não respondeu. A conversa está em Em atendimento.", "lacuna");
+  }
+  const preview = (message.body || (message.media ? MEDIA_PREVIEW[message.media.kind] : "")).replace(/\s+/g, " ").slice(0, 140);
+  // Só vira a "última mensagem" se for mais nova que a atual (o SET do SQLite lê os valores de antes).
+  db.prepare(
+    `UPDATE atd_conversations SET unread = unread + 1,
+       last_message_preview = CASE WHEN ? > COALESCE(last_message_at, '') THEN ? ELSE last_message_preview END,
+       last_message_author = CASE WHEN ? > COALESCE(last_message_at, '') THEN 'cliente' ELSE last_message_author END,
+       last_message_at = MAX(COALESCE(last_message_at, ''), ?), updated_at = ? WHERE id = ?`,
+  ).run(message.createdAt, preview, message.createdAt, message.createdAt, nowIso(), id);
 }
 
 /** Cliente voltou a escrever numa conversa finalizada: reabre com a IA. */

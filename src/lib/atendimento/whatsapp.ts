@@ -10,6 +10,7 @@ import {
   addMessage,
   createConversation,
   findWhatsAppConversation,
+  gapMessageReceived,
   getConversation,
   externalIdOf,
   getMessage,
@@ -75,6 +76,8 @@ export type InboundWhatsApp = {
   storeStatus?: boolean;
   /** Histórico antigo pedido ao celular (historico: true): data original da mensagem, em ISO. */
   sentAt?: string;
+  /** Mensagem que chegou com a ponte desconectada (historico + lacuna: true): vai para a conversa atual, como não lida. */
+  gap?: boolean;
 };
 
 export type StoredMediaRef = { file: string; kind: MediaKind; mime: string; name: string; size: number; hasThumb: boolean };
@@ -101,6 +104,7 @@ export function parseInbound(body: Record<string, unknown>, media?: StoredMediaR
     quotedId: str(body.quotedId, 200) || undefined,
     storeStatus: body.storeStatus === true && body.fromPhone === true ? true : undefined,
     sentAt: body.historico === true ? historyDate(body.sentAt) : undefined,
+    gap: body.historico === true && body.lacuna === true ? true : undefined,
   };
   if (body.historico === true && !inbound.sentAt) throw new AtendimentoError("INVALID_REQUEST", "Mensagem do histórico sem data.");
   const group = isGroupChat(inbound.chatId);
@@ -126,12 +130,14 @@ export function importWhatsAppHistory(db: DatabaseSync, inbound: InboundWhatsApp
   if (!inbound.sentAt) throw new AtendimentoError("INVALID_REQUEST", "Mensagem do histórico sem data.");
   const existing = messageByExternalId(db, inbound.externalId);
   if (existing) return { conversationId: existing.conversationId, duplicate: true };
-  const conversation = oldestWhatsAppConversation(db, inbound.chatId, inbound.phone);
+  // Queda da ponte: a conversa atual (contato novo ganha uma), porque ninguém viu nem respondeu essas mensagens.
+  const conversation = inbound.gap ? ensureWhatsAppConversation(db, inbound.chatId, inbound.phone) : oldestWhatsAppConversation(db, inbound.chatId, inbound.phone);
   if (!conversation) return { conversationId: null, duplicate: false };
-  addMessage(db, {
+  if (inbound.gap && !inbound.fromPhone && !conversation.contactName && inbound.pushName) updateConversationProfile(db, conversation.id, { contactName: inbound.pushName });
+  const message = addMessage(db, {
     conversationId: conversation.id,
     author: inbound.fromPhone ? "vendedor" : "cliente",
-    authorName: inbound.fromPhone ? PHONE_AUTHOR : conversation.contactName,
+    authorName: inbound.fromPhone ? PHONE_AUTHOR : conversation.contactName || (inbound.gap ? inbound.pushName : ""),
     body: inbound.text,
     externalId: inbound.externalId,
     delivery: inbound.fromPhone ? "enviada" : undefined,
@@ -139,6 +145,7 @@ export function importWhatsAppHistory(db: DatabaseSync, inbound: InboundWhatsApp
     replyToId: inbound.quotedId ? (messageByExternalId(db, inbound.quotedId)?.id ?? null) : null,
     historyAt: inbound.sentAt,
   });
+  if (inbound.gap && !inbound.fromPhone) gapMessageReceived(db, conversation.id, message);
   return { conversationId: conversation.id, duplicate: false };
 }
 

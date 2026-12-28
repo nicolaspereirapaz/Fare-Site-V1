@@ -678,6 +678,42 @@ describe("histórico antigo do WhatsApp", () => {
     expect(brain).not.toHaveBeenCalled();
   });
 
+  it("lacuna (queda da ponte): conversa atual, não lida, equipe responde, sem IA", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-20T12:00:00Z"));
+    const { conversationId: first } = receiveWhatsAppMessage(db, parseInbound({ externalId: "L0", chatId, phone: "5511955554444", text: "pedido antigo" }));
+    finishConversation(db, first, ana);
+    vi.setSystemTime(new Date("2026-12-28T14:00:00Z"));
+    const brain = vi.fn(async () => ({ reply: "não deveria" }));
+    const gap = (externalId: string, text: string, sentAt: string, extra: Record<string, unknown> = {}) => old(externalId, text, sentAt, { lacuna: true, ...extra });
+
+    const result = importWhatsAppHistory(db, gap("L1", "vocês abrem hoje?", "2026-12-27T14:00:00Z"));
+    expect(result).toEqual({ conversationId: first, duplicate: false });
+    importWhatsAppHistory(db, gap("L2", "e amanhã?", "2026-12-27T14:05:00Z"));
+    importWhatsAppHistory(db, gap("L3", "abrimos sim", "2026-12-27T14:10:00Z", { fromPhone: true }));
+    expect(importWhatsAppHistory(db, gap("L2", "e amanhã?", "2026-12-27T14:05:00Z")).duplicate).toBe(true);
+
+    const after = getConversation(db, first);
+    expect([after.status, after.unread, after.lastMessageAt, after.lastMessagePreview]).toEqual(["em_atendimento", 2, "2026-12-27T14:05:00.000Z", "e amanhã?"]);
+    const list = listMessages(db, first);
+    expect(list.filter((message) => message.author === "sistema" && /desconectado/.test(message.body))).toHaveLength(1);
+    expect(list.filter((message) => message.author !== "sistema").map((message) => [message.body, message.author, message.createdAt])).toEqual([
+      ["pedido antigo", "cliente", expect.any(String)],
+      ["vocês abrem hoje?", "cliente", "2026-12-27T14:00:00.000Z"],
+      ["e amanhã?", "cliente", "2026-12-27T14:05:00.000Z"],
+      ["abrimos sim", "vendedor", "2026-12-27T14:10:00.000Z"],
+    ]);
+    expect(await runAi(db, first, brain)).toEqual([]);
+    expect(brain).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("lacuna de contato novo cria a conversa com o nome do perfil", () => {
+    const result = importWhatsAppHistory(db, old("N1", "oi, fazem foto 3x4?", "2026-12-27T15:00:00Z", { lacuna: true, pushName: "Joana" }));
+    expect(result.conversationId).toEqual(expect.any(String));
+    expect(getConversation(db, result.conversationId!)).toMatchObject({ contactName: "Joana", status: "em_atendimento", unread: 1 });
+  });
+
   it("contato que não está no painel fica de fora (não cria conversa)", () => {
     expect(importWhatsAppHistory(db, old("X1", "oi", "2023-01-01T00:00:00Z"))).toEqual({ conversationId: null, duplicate: false });
     expect(db.prepare("SELECT COUNT(*) AS n FROM atd_conversations WHERE phone = '5511955554444'").get()).toEqual({ n: 0 });

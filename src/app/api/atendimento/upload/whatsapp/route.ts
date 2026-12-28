@@ -29,8 +29,8 @@ export async function POST(request: Request) {
     const check = parseInbound(meta, { file: "-", kind: "documento", mime: "", name: "", size: 0, hasThumb: false });
     const existing = messageByExternalId(db, check.externalId);
     if (existing) return json({ ok: true, conversationId: existing.conversationId, duplicate: true }, 200);
-    // Histórico antigo: só de contato que já está no painel (não cria conversa nem grava o arquivo à toa).
-    const conversation = check.sentAt ? oldestWhatsAppConversation(db, check.chatId, check.phone) : ensureWhatsAppConversation(db, check.chatId, check.phone);
+    // Histórico antigo: só de contato que já está no painel (não cria conversa nem grava o arquivo à toa). Queda da ponte (gap): conversa atual.
+    const conversation = check.sentAt && !check.gap ? oldestWhatsAppConversation(db, check.chatId, check.phone) : ensureWhatsAppConversation(db, check.chatId, check.phone);
     if (!conversation) return json({ ok: true, conversationId: null, duplicate: false }, 200);
     const kind = typeof meta.kind === "string" && KINDS.has(meta.kind as MediaKind) ? (meta.kind as MediaKind) : undefined;
     const stored = await saveMedia(request.body, {
