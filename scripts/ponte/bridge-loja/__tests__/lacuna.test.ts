@@ -18,7 +18,7 @@ describe("queda da ponte: histórico do pareamento", () => {
   ];
 
   it("só conversas particulares, desde a última conexão com folga, da mais antiga para a mais nova", () => {
-    expect(gapMessages(batch, lastOnline, timeOf).map((m) => m.key.id)).toEqual(["FOLGA", "DEPOIS1", "DEPOIS2"]);
+    expect(gapMessages(batch, lastOnline, timeOf).map((m: { key: { id: string } }) => m.key.id)).toEqual(["FOLGA", "DEPOIS1", "DEPOIS2"]);
   });
 
   it("sem registro de conexão não importa nada (não joga o histórico inteiro no painel)", () => {
