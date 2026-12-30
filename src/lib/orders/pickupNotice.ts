@@ -7,6 +7,7 @@ import { orderCode } from "@/lib/orders/orderCode";
 import { getOrderFinance, type OrderFinance } from "@/lib/orders/payments";
 import { dueAtPickupCents } from "@/lib/orders/paymentPlan";
 import { findOrderById, runOrderMigrations, type Order } from "@/lib/orders/repository";
+import { specialHours } from "@/lib/specialHours";
 
 /**
  * Aviso de pedido pronto no WhatsApp: 5 min depois de o pedido entrar em Finalizado (`aguardando_retirada`),
@@ -19,7 +20,7 @@ const LOJA_ENDERECO = "Rua do Rosário, 68, Centro, Jundiaí/SP";
 const LOJA_HORARIO = "Seg a sex 9h às 20h, sáb 9h às 16h";
 const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\s/g, " ");
 
-export function pickupNoticeText(order: Pick<Order, "id" | "customer" | "items">, finance: OrderFinance | null): string {
+export function pickupNoticeText(order: Pick<Order, "id" | "customer" | "items">, finance: OrderFinance | null, now = new Date()): string {
   const number = orderCode(order.id).replace(/^PED-/, "");
   const first = order.customer.name.trim().split(/\s+/)[0] ?? "";
   const delivery = finance?.deliveryMode === "entrega";
@@ -32,7 +33,7 @@ export function pickupNoticeText(order: Pick<Order, "id" | "customer" | "items">
     ...(due ? [`Valor a pagar ${delivery ? "na entrega" : "na retirada"}: ${brl(due)}.`] : []),
     ...(delivery
       ? ["Assim que sair para a entrega, enviamos o link de rastreio por aqui."]
-      : [`Para retirar, é só informar o número do pedido (${number}) no balcão.`, `📍 ${LOJA_ENDERECO}`, `🕘 ${LOJA_HORARIO}`]),
+      : [`Para retirar, é só informar o número do pedido (${number}) no balcão.`, `📍 ${LOJA_ENDERECO}`, `🕘 ${specialHours(now) ?? LOJA_HORARIO}`]),
   ].join("\n");
 }
 

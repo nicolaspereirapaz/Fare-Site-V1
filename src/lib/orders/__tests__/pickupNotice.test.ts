@@ -41,7 +41,7 @@ describe("aviso de pedido pronto no WhatsApp", () => {
   it("retirada: número, itens, valor que falta, como retirar, endereço e horário", () => {
     runOrderMigrations(db);
     const order = createDirectOrder(db, input);
-    expect(pickupNoticeText(order, getOrderFinance(db, order.id))).toBe([
+    expect(pickupNoticeText(order, getOrderFinance(db, order.id), new Date("2027-01-04T00:00:00-03:00"))).toBe([
       "Olá, Ana!",
       "Seu pedido nº 0001 está pronto e disponível para retirada:",
       "• 2 × Foto 10x15",
@@ -51,6 +51,14 @@ describe("aviso de pedido pronto no WhatsApp", () => {
       "📍 Rua do Rosário, 68, Centro, Jundiaí/SP",
       "🕘 Seg a sex 9h às 20h, sáb 9h às 16h",
     ].join("\n"));
+  });
+
+  it("até 03/01/2027 manda o horário de fim de ano no lugar do normal", () => {
+    runOrderMigrations(db);
+    const order = createDirectOrder(db, input);
+    const text = pickupNoticeText(order, null, new Date("2027-01-03T23:59:59-03:00"));
+    expect(text).toContain("🕘 Quarta (30/12) até as 18h, quinta (31/12) até as 13h. Voltamos na segunda, 04/01, às 9h");
+    expect(text).not.toContain("20h");
   });
 
   it("entrega quitada: avisa que o rastreio vem quando sair, sem endereço da loja nem valor", () => {

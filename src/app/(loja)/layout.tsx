@@ -11,6 +11,7 @@ import { getCurrentSession } from "@/lib/auth/server";
 import { getMenuCategories } from "@/lib/menuCategoriesServer";
 import { CAMPAIGN_SITE_HEADER } from "@/lib/siteMode";
 import { JsonLd, localBusinessJsonLd, SITE_URL } from "@/lib/seo";
+import { specialHours } from "@/lib/specialHours";
 import "../globals.css";
 
 const dmSans = DM_Sans({
@@ -53,11 +54,13 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   }
 
   const [session, categories] = await Promise.all([getCurrentSession(), getMenuCategories()]);
+  const hours = specialHours();
 
   return (
     <html data-scroll-behavior="smooth" lang="pt-BR" className={`${dmSans.variable} ${outfit.variable}`}>
       <body>
         <CartProvider>
+          {hours ? <p className="hours-notice"><strong>Horário de fim de ano:</strong> {hours}.</p> : null}
           <Header categories={categories} user={session ? { name: session.user.name } : null} />
           <main>{children}</main>
           <Footer />

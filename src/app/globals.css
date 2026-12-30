@@ -183,6 +183,15 @@ img {
 }
 
 /* Header */
+.hours-notice {
+  margin: 0;
+  padding: 10px 16px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 0.95rem;
+  text-align: center;
+}
+
 .site-header {
   position: sticky;
   z-index: 100;
